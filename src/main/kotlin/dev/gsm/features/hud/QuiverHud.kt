@@ -51,14 +51,18 @@ internal object QuiverHud : Feature("quiver_hud", "Quiver HUD", "arrows left in 
     private var poison = emptyMap<ArrowPoison, Int>()
     private val previewPoison = mapOf(ArrowPoison.TOXIC to 64, ArrowPoison.TWILIGHT to 32)
     private var ticks = 0
+    private var emptyAlertTicks = 0
 
     init {
         listen<ClientTickEvent>(GsmMod.events) { event ->
-            if (++ticks % SCAN_INTERVAL_TICKS != 0) return@listen
             if (!GsmMod.skyBlock.inSkyBlock) {
                 clear()
                 return@listen
             }
+            if (emptyAlertTicks > 0 && --emptyAlertTicks == 0 && noArrowsAlert.value) {
+                alert("no arrows left", "refill your quiver")
+            }
+            if (++ticks % SCAN_INTERVAL_TICKS != 0) return@listen
             val player = event.client.player ?: return@listen
             val stack = player.inventory.getItem(QUIVER_SLOT)
             val contents = stackContents(stack)
@@ -77,14 +81,17 @@ internal object QuiverHud : Feature("quiver_hud", "Quiver HUD", "arrows left in 
             when (val warning = QuiverParser.warning(event.plain)) {
                 QuiverWarning.Empty -> {
                     quiver = quiver?.copy(count = 0)
-                    if (noArrowsAlert.value) alert("no arrows left", "refill your quiver")
+                    emptyAlertTicks = 5
                 }
                 is QuiverWarning.Low -> {
+                    emptyAlertTicks = 0
                     quiver = quiver?.copy(count = warning.left)
                     lowAlert(warning.left)
                 }
                 null -> {
-                    when (val update = QuiverParser.chatUpdate(event.plain)) {
+                    val update = QuiverParser.chatUpdate(event.plain) ?: return@listen
+                    emptyAlertTicks = 0
+                    when (update) {
                         is QuiverChatUpdate.Swapped -> {
                             quiver = when {
                                 update.count != null -> QuiverContents(update.arrow, update.count)
@@ -93,7 +100,6 @@ internal object QuiverHud : Feature("quiver_hud", "Quiver HUD", "arrows left in 
                             }
                         }
                         QuiverChatUpdate.Cleared -> quiver = null
-                        null -> {}
                     }
                 }
             }
@@ -129,6 +135,7 @@ internal object QuiverHud : Feature("quiver_hud", "Quiver HUD", "arrows left in 
     private fun lowFraction(): Double = lowArrowPercent.value / 100.0
 
     private fun clear() {
+        emptyAlertTicks = 0
         quiver = null
         poison = emptyMap()
     }
@@ -200,7 +207,7 @@ internal object QuiverParser {
     private val remaining = Regex("""^Arrows Remaining: ([\d,]+)""")
     private val empty = Regex("""^QUIVER! You have run out of .+s!$""")
     private val low = Regex("""^QUIVER! You only have ([\d,]+) (?:.+ )?arrows? left[!.]?$""", RegexOption.IGNORE_CASE)
-    private val swap = Regex("""^You set your selected arrow type to (.+?)(?:\s*\(([\d,]+)\))?!$""", RegexOption.IGNORE_CASE)
+    private val swap = Regex("""^(?:You set your selected arrow type to|Your quiver has switched to shooting) (.+?)(?:\s*\(([\d,]+)\))?!$""", RegexOption.IGNORE_CASE)
     private val cleared = Regex("""^(?:Cleared your quiver|Your quiver is now completely empty)!$""", RegexOption.IGNORE_CASE)
 
     fun contents(name: String, lore: List<String>): QuiverContents? {

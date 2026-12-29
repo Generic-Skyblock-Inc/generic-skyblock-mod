@@ -9,17 +9,16 @@ import dev.gsm.command.literal
 import dev.gsm.core.config.GsmPaths
 import dev.gsm.core.config.HudBounds
 import dev.gsm.core.event.ChatMessageEvent
+import dev.gsm.core.event.ContainerClickEvent
 import dev.gsm.core.event.ServerDisconnectEvent
 import dev.gsm.core.event.TabListUpdateEvent
 import dev.gsm.core.event.WorldChangeEvent
 import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
-import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.features.combat.SlayerFight
 import dev.gsm.features.combat.SlayerQuestLogic
 import dev.gsm.features.fishing.FishingCatch
-import dev.gsm.features.fishing.TrophyFishLogic
 import dev.gsm.ui.hud.HudItems
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
@@ -32,6 +31,7 @@ import dev.gsm.ui.skija.UiTheme
 import dev.gsm.ui.skija.roundedFill
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.formatInteger
+import dev.gsm.util.stripFormatting
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
 import net.minecraft.client.Minecraft
@@ -46,7 +46,7 @@ import java.util.Locale
 internal object DyeTracker : Feature(
     "dye_tracker", "Dye Tracker", "dye rolls, effective odds and cumulative chance", Category.HUD,
 ) {
-    private const val DEFAULT_TIER = 4
+    private const val DEFAULT_SLAYER_TIER = 4
 
     private val showHud = toggle("show_hud", "Dye Tracker HUD", true)
     private val display = hud("hud", "Dye Tracker HUD", HudBounds(x = 8f, y = 240f), listOf(
@@ -60,41 +60,49 @@ internal object DyeTracker : Feature(
 
     private val store by lazy { DyeStore(GsmPaths.default.resolveFile(GsmPaths.default.dyesFile)).also(DyeStore::load) }
     private var tabMagicFind: Double? = null
+    private var superpairsTier: Int? = null
 
     init {
         action("open_overview", "Open Dye Overview") { openScreen() }
         listen<TabListUpdateEvent>(GsmMod.events) { event ->
             tabMagicFind = DyeDropParser.tabMagicFind(event.lines)
         }
-        GsmMod.events.subscribe<WorldChangeEvent> { tabMagicFind = null }
-        GsmMod.events.subscribe<ServerDisconnectEvent> { tabMagicFind = null }
-        listen<FishingCatch>(GsmMod.events) { catch ->
-            val island = GsmMod.skyBlock.island
-            val dyeId = when (island) {
-                SkyBlockIsland.CRIMSON_ISLE -> "carmine"
-                SkyBlockIsland.JERRYS_WORKSHOP -> "iceberg"
-                else -> "aquamarine"
+        GsmMod.events.subscribe<WorldChangeEvent> { clearSession() }
+        GsmMod.events.subscribe<ServerDisconnectEvent> { clearSession() }
+        listen<ContainerClickEvent>(GsmMod.events) {
+            val screen = Minecraft.getInstance().gui.screen() ?: return@listen
+            val title = stripFormatting(screen.title.string).trim()
+            if (title.startsWith("Superpairs (")) {
+                superpairsTier = DyeCatalog.byId.getValue("nadeshiko").tier(title.substringAfter('(').removeSuffix(")"))
             }
-            recordRoll(dyeId, catch.quantity.toLong())
+        }
+        listen<FishingCatch>(GsmMod.events) { catch ->
+            for ((id, tier) in DyeDropParser.fishingRolls(catch.creature)) {
+                recordRoll(id, catch.quantity.toLong(), tier)
+            }
         }
         listen<ChatMessageEvent>(GsmMod.events) { event ->
             if (event.actionbar || !GsmMod.skyBlock.inSkyBlock) return@listen
             val plain = event.plain
             val selfName = Minecraft.getInstance().player?.gameProfile?.name
             DyeDropParser.droppedDye(plain, selfName)?.let { dye ->
+                if (dye.id == "nadeshiko") superpairsTier = null
                 store.recordDrop(dye.id)
                 store.save()
                 PopupManager.banner(dye.displayName, "dye drop", HudText.GOLD, sound = SoundEvents.PLAYER_LEVELUP)
                 return@listen
             }
-            if (TrophyFishLogic.catch(plain) != null) {
-                recordRoll("nadeshiko", 1L)
+            if (plain.trim() == "You claimed the Superpairs rewards!") {
+                superpairsTier?.let { recordRoll("nadeshiko", 1L, it) }
+                superpairsTier = null
                 return@listen
             }
             val rollDyes = DyeDropParser.chatRollDyes(plain)
-            if (rollDyes.isNotEmpty()) {
-                if (rollDyes.size == 1) recordRoll(rollDyes.first(), 1L)
-                else resolveSlayerDye(rollDyes)?.let { recordRoll(it, 1L, questTier(it)) }
+            if (rollDyes.isEmpty()) return@listen
+            if (rollDyes.first() in DyeCatalog.slayerDyes.values) {
+                resolveSlayerDye(rollDyes)?.let { recordRoll(it, 1L, questTier(it)) }
+            } else {
+                for (id in rollDyes) recordRoll(id, 1L, DyeDropParser.chatTier(id, plain))
             }
         }
         HudManager.registerLineHud(this, display, preview = ::previewLines, lines = ::hudLines)
@@ -106,8 +114,11 @@ internal object DyeTracker : Feature(
         }
     }
 
-    override fun onDisable() {
+    override fun onDisable() = clearSession()
+
+    private fun clearSession() {
         tabMagicFind = null
+        superpairsTier = null
     }
 
     internal fun currentMagicFind(): Double = tabMagicFind ?: manualMagicFind.value
@@ -140,9 +151,11 @@ internal object DyeTracker : Feature(
     private fun questTier(dyeId: String): Int? = SlayerFight.lastQuest
         ?.takeIf { DyeCatalog.slayerDyes[it.mob.family] == dyeId }?.let { SlayerQuestLogic.tier(it.title) }
 
-    private fun shownTier(dye: DyeDefinition): Int? {
+    internal fun shownTier(dye: DyeDefinition): Int? {
         if (dye.tierDenominators.isEmpty()) return null
-        return questTier(dye.id) ?: store.progress(dye.id).tierRolls.maxByOrNull { it.value }?.key ?: DEFAULT_TIER
+        val mostCommon = store.progress(dye.id).tierRolls.maxByOrNull { it.value }?.key
+        return if (dye.activity == DyeActivity.SLAYER) questTier(dye.id) ?: mostCommon ?: DEFAULT_SLAYER_TIER
+        else mostCommon ?: 1
     }
 
     private fun denominator(dye: DyeDefinition, tier: Int?): Double =
@@ -151,10 +164,14 @@ internal object DyeTracker : Feature(
     internal fun chance(dye: DyeDefinition): Double =
         DyeCatalog.chance(store.progress(dye.id)) { tier -> denominator(dye, tier) } * 100.0
 
+    internal fun oddsValue(dye: DyeDefinition, tier: Int?, separator: String): String =
+        "1$separator${DyeCatalog.formatDenominator(denominator(dye, tier))}"
+
     internal fun oddsText(dye: DyeDefinition, separator: String): String {
         val tier = shownTier(dye)
-        val odds = "1$separator${DyeCatalog.formatDenominator(denominator(dye, tier))}"
-        return if (tier == null) odds else "$odds (T$tier)"
+        val odds = oddsValue(dye, tier, separator)
+        val label = tier?.let(dye::tierLabel) ?: return odds
+        return "$odds ($label)"
     }
 
     private fun recordRoll(id: String, count: Long, tier: Int? = null) {
@@ -241,7 +258,7 @@ internal class DyeOverviewScreen(parent: Screen?) : ThemedListScreen("Dye Odds",
     private fun refresh() {
         val q = search.value.trim().lowercase()
         rows = if (q.isEmpty()) DyeCatalog.entries else DyeCatalog.entries.filter {
-            q in it.displayName.lowercase() || q in it.source.lowercase() || q in it.activity.label
+            q in it.displayName.lowercase() || q in it.id || q in it.source.lowercase() || q in it.activity.label
         }
         scroll = scroll.coerceIn(0.0, maxScroll())
     }
@@ -276,7 +293,13 @@ internal class DyeOverviewScreen(parent: Screen?) : ThemedListScreen("Dye Odds",
             val detail = if (pinned) "Pinned, ${dye.source}" else dye.source
             graphics.text(font, font.plainSubstrByWidth(detail, textWidth), margin + 22, y + 11, UiTheme.muted, false)
             textRight(graphics, "${formatInteger(rolls)} rolls", rollsX, y + 6, UiTheme.secondary)
-            textRight(graphics, DyeTracker.oddsText(dye, "/"), oddsX, y + 6, UiTheme.secondary)
+            if (dye.tierNames.isEmpty()) {
+                textRight(graphics, DyeTracker.oddsText(dye, "/"), oddsX, y + 6, UiTheme.secondary)
+            } else {
+                val tier = DyeTracker.shownTier(dye)
+                textRight(graphics, DyeTracker.oddsValue(dye, tier, "/"), oddsX, y + 2, UiTheme.secondary)
+                textRight(graphics, tier?.let(dye::tierLabel).orEmpty(), oddsX, y + 11, UiTheme.muted)
+            }
             textRight(graphics, "${"%.2f".format(Locale.US, chance)}%", chanceX, y + 6, UiTheme.text)
         }
         if (rows.isEmpty()) graphics.centeredText(font, "no matches", width / 2, height / 2, UiTheme.muted)

@@ -50,13 +50,17 @@ internal object BazaarOrderTracker : Feature(
         EconomyValue(path, ListSerializer(Order.serializer()), emptyList())
     }
     private val alerts = OutdatedAlerts()
+    private val sellMultipliers = mutableMapOf<String, Double>()
     private var checked: Pair<String?, Long>? = null
     private var ticks = 0
 
     init {
         listen<ChatMessageEvent>(GsmMod.events, handler = ::onChat)
         listen<ClientTickEvent>(GsmMod.events) { event -> tick(event.client) }
-        GsmMod.events.subscribe<ServerDisconnectEvent> { alerts.clear() }
+        GsmMod.events.subscribe<ServerDisconnectEvent> {
+            alerts.clear()
+            sellMultipliers.clear()
+        }
         HudManager.registerLineHud(this, display, title = "Bazaar Orders", preview = ::previewLines, lines = ::hudLines)
     }
 
@@ -66,7 +70,11 @@ internal object BazaarOrderTracker : Feature(
         if (event.actionbar) return
         val change = BazaarOrderTrackerLogic.parseChat(event.plain) ?: return
         profiles.writable?.let {
-            it.update(BazaarOrderTrackerLogic.apply(it.current, change))
+            val profile = profiles.key ?: return@let
+            if (change is BazaarOrderTrackerLogic.ChatUpdate.Claimed && change.sellMultiplier != null) {
+                sellMultipliers[profile] = change.sellMultiplier
+            }
+            it.update(BazaarOrderTrackerLogic.apply(it.current, change, sellMultipliers[profile]))
             if (change is BazaarOrderTrackerLogic.ChatUpdate.Setup) alerts.confirm(profiles.key, it.current.takeLast(1))
         }
         if (change is BazaarOrderTrackerLogic.ChatUpdate.Filled && filledAlert.value) {

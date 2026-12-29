@@ -68,7 +68,7 @@ internal object MayorLogic {
 
     fun isHiddenJerry(raw: String): Boolean {
         val line = stripFormatting(raw).trim()
-        return line.startsWith(HIDDEN_JERRY_PREFIX) && hiddenJerry.containsMatchIn(line)
+        return line.startsWith(HIDDEN_JERRY_PREFIX) && hiddenJerry.matches(line)
     }
 
     fun lines(
@@ -145,7 +145,11 @@ internal object MayorLogic {
     const val HIDDEN_JERRY_COOLDOWN_MS = 6 * 60_000L
     private const val PERKPOCALYPSE_HEADER = "Perkpocalypse Perks:"
     private const val HIDDEN_JERRY_PREFIX = "☺ "
-    private val hiddenJerry = Regex("""\b\w+ Jerry\b""")
+    private const val JERRY_MOB = "(?:Green|Blue|Purple|Golden) Jerry"
+    private val hiddenJerry = Regex(
+        "$HIDDEN_JERRY_PREFIX(?:(?:There is a|You discovered a|You found a|You located a hidden) $JERRY_MOB" +
+            "|A wild $JERRY_MOB spawned|A $JERRY_MOB appeared|Some $JERRY_MOB was hiding, but you found it)!"
+    )
     private const val PERKPOCALYPSE_MS = 6 * 3_600_000L
     private val termStartOffset = SkyBlockCalendar.Month.LATE_SPRING.ordinal * SkyBlockCalendar.MONTH_MS + 26 * SkyBlockCalendar.DAY_MS
     private val electionOpenOffset = SkyBlockCalendar.Month.LATE_SUMMER.ordinal * SkyBlockCalendar.MONTH_MS + 26 * SkyBlockCalendar.DAY_MS

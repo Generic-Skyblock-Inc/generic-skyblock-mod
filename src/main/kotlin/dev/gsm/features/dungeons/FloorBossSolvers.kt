@@ -55,6 +55,7 @@ internal object FloorBossSolvers : Feature(
     private const val ARENA_RADIUS = 44
     private const val ARENA_HEIGHT_RADIUS = 8
     private const val MAXOR_DAMAGEABLE_HEALTH = 500f
+    private const val MAXOR_CRYSTAL_SLOT = 8
     private const val SPIRIT_BOW_COLOR = 0xFFAA55FF.toInt()
     private const val GROUND_SEARCH_DEPTH = 4
     private const val GIANT_SCAN_RANGE = 64.0
@@ -126,7 +127,6 @@ internal object FloorBossSolvers : Feature(
     private var run = DungeonState.run
     private var now = 0L
     private var clientTick = 0L
-    private var crystalPickedAtMs: Long? = null
     private var completed = false
     private var lividIceSprayAt: Long? = null
     private var lividStarted = false
@@ -172,7 +172,6 @@ internal object FloorBossSolvers : Feature(
         run = DungeonState.run
         now = 0
         clientTick = 0
-        crystalPickedAtMs = null
         completed = false
         spiritBear.clear()
         spiritBow.clear()
@@ -226,7 +225,6 @@ internal object FloorBossSolvers : Feature(
                     val previous = floorSeven.phase
                     floorSeven.enter(message.phase, now)
                     if (floorSeven.phase != previous) {
-                        if (message.phase != DungeonBossPhase.MAXOR) crystalPickedAtMs = null
                         if (message.phase == DungeonBossPhase.STORM) storm.stormStarted(now) else storm.stormEnded()
                     }
                 }
@@ -240,18 +238,8 @@ internal object FloorBossSolvers : Feature(
                 line in FloorBossLogic.stormCrushedLines -> floorSeven.stormCrushed()
                 floorSeven.phase == DungeonBossPhase.MAXOR -> {
                     val self = Minecraft.getInstance().player?.gameProfile?.name()
-                    FloorBossLogic.crystalPicker(line)?.let { picker ->
-                        floorSeven.pickCrystal(picker)
-                        if (self != null && picker.equals(self, ignoreCase = true)) {
-                            crystalPickedAtMs = nowMs()
-                            if (maxorCrystalAlert.value) PopupManager.banner("place crystal", "", tag = "maxor_crystal_place", urgent = true)
-                        }
-                    }
-                    FloorBossLogic.crystalPlacer(line)?.let { placer ->
-                        if (self != null && placer.equals(self, ignoreCase = true)) {
-                            crystalPickedAtMs?.let { pickedAt -> recordCrystalPlace(progress.floor, nowMs() - pickedAt) }
-                            crystalPickedAtMs = null
-                        }
+                    if (floorSeven.observeCrystalChat(line, self, nowMs()) && maxorCrystalAlert.value) {
+                        PopupManager.banner("place crystal", "", tag = "maxor_crystal_place", urgent = true)
                     }
                 }
             }
@@ -300,6 +288,10 @@ internal object FloorBossSolvers : Feature(
                 if (terracottaTimers.value && !terracottas.finished) updateTerracottas(level, player, progress.floor)
             }
             DungeonFloor.F7, DungeonFloor.M7 -> {
+                if (floorSeven.placingCrystal) {
+                    val stack = player.inventory.getItem(MAXOR_CRYSTAL_SLOT)
+                    floorSeven.observeCrystalSlot(stack.hoverName.string, nowMs())?.let { recordCrystalPlace(progress.floor, it) }
+                }
                 if (maxorTimers.value && floorSeven.phase == DungeonBossPhase.MAXOR) updateMaxor(level)
                 if (goldorTimers.value && floorSeven.coreOpen && clientTick % 4 == 0L) updateCoreCount(level, player)
                 if (witherHighlight.value && clientTick % 2 == 0L) {
@@ -478,7 +470,7 @@ internal object FloorBossSolvers : Feature(
             if (spiritBowTimer.value) addTimer("Spirit Bow", spiritBow.remaining(now))
             if (lividIceSpray.value) addTimer("Ice spray Livid", ticksLeft(lividIceSprayAt, now))
             if (terracottaTimers.value) addTimer("Terracotta wake-up", potLabels.minOfOrNull { it.ticks })
-            if ((maxorTimers.value || maxorCrystalAlert.value) && crystalPickedAtMs != null && floorSeven.phase == DungeonBossPhase.MAXOR) {
+            if ((maxorTimers.value || maxorCrystalAlert.value) && floorSeven.placingCrystal) {
                 add(HudLine(listOf(HudSpan("place crystal", HudText.WARN))))
             }
             if (maxorTimers.value) {

@@ -32,7 +32,7 @@ internal object GardenMenusLogic {
     private val yourContests = Regex("""^(?:\(\d+/\d+\) )?Your Contests$""")
     private val contestCrop = Regex("""^(.+) Contest$""")
     private val bracketLine = Regex("""(Diamond|Platinum|Gold|Silver|Bronze) \(Top \d{1,2}%\): ([\d,]+)""", RegexOption.IGNORE_CASE)
-    private val equipped = Regex("""^You equipped a (.+)!$""")
+    private val equipped = Regex("""^You equipped an? (.+)!$""")
 
     private val baseDrops = mapOf(
         Crop.WHEAT to 1.0, Crop.CARROT to 3.0, Crop.POTATO to 3.0, Crop.NETHER_WART to 2.5, Crop.PUMPKIN to 1.0,

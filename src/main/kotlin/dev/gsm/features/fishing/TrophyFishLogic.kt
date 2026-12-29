@@ -75,7 +75,6 @@ internal object TrophyFishLogic {
     private val odgerMissing = Regex("""(Bronze|Silver|Gold|Diamond)\s*✖""")
     private val sackStored = Regex("""Stored:\s*([\d,]+)/[\d,]+""", RegexOption.IGNORE_CASE)
     private val sackTier = Regex("""(Bronze|Silver|Gold|Diamond):\s*([\d,]+)""", RegexOption.IGNORE_CASE)
-    private val trophyFrogPattern = Regex("""Trophy Frog.*?(\d+)""", RegexOption.IGNORE_CASE)
 
     fun discovery(raw: String, island: dev.gsm.core.skyblock.SkyBlockIsland): TrophyDiscovery? {
         val clean = stripFormatting(raw).trim()
@@ -114,8 +113,6 @@ internal object TrophyFishLogic {
         }
         return result.takeIf { it.isNotEmpty() }?.mapValues { (_, count) -> count.coerceAtLeast(0) }
     }
-
-    fun isTrophyFrogMessage(raw: String): Boolean = trophyFrogPattern.containsMatchIn(stripFormatting(raw))
 
     fun catch(raw: String): TrophyCatch? {
         val match = catchMessage.matchEntire(stripFormatting(raw).trim()) ?: return null

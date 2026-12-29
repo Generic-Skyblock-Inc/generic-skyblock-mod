@@ -449,13 +449,12 @@ internal class MineshaftEntranceTimer {
         private set
 
     fun chat(raw: String, now: Long) {
-        val line = cleanText(raw)
         when {
-            line == "WOW! You found a Glacite Mineshaft portal!" -> {
+            MiningParsers.isMineshaftSpawn(raw) -> {
                 portalOpenedAt = now
                 closed = false
             }
-            line.startsWith("The mineshaft entrance has caved in...") -> closed = true
+            cleanText(raw).startsWith("The mineshaft entrance has caved in...") -> closed = true
         }
     }
 

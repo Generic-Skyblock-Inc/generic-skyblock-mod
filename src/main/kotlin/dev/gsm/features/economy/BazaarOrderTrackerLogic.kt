@@ -11,7 +11,10 @@ import dev.gsm.util.formatCoins
 import dev.gsm.util.formatDecimal
 import dev.gsm.util.formatInteger
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.round
 import kotlin.math.roundToInt
 
 internal object BazaarOrderTrackerLogic {
@@ -29,6 +32,7 @@ internal object BazaarOrderTrackerLogic {
         val filled: Int = 0,
         val full: Boolean = false,
         val claimable: Boolean = false,
+        @Transient val minimumPrice: Double = pricePerUnit,
     ) {
         val key: OrderKey get() = OrderKey(type, product, pricePerUnit)
     }
@@ -38,7 +42,13 @@ internal object BazaarOrderTrackerLogic {
     sealed interface ChatUpdate {
         data class Setup(val type: OrderType, val product: String, val amount: Int, val totalCoins: Double) : ChatUpdate
         data class Filled(val type: OrderType, val product: String, val amount: Int) : ChatUpdate
-        data class Claimed(val type: OrderType, val product: String, val amount: Int, val pricePerUnit: Double) : ChatUpdate
+        data class Claimed(
+            val type: OrderType,
+            val product: String,
+            val amount: Int,
+            val pricePerUnit: Double,
+            val sellMultiplier: Double? = null,
+        ) : ChatUpdate
         data class SellCancelled(val product: String, val amount: Int) : ChatUpdate
         data class BuyCancelled(val refundCoins: Double) : ChatUpdate
     }
@@ -86,8 +96,13 @@ internal object BazaarOrderTrackerLogic {
         claimedBuy.matchEntire(text)?.destructured?.let { (amount, product, _, each) ->
             return ChatUpdate.Claimed(OrderType.BUY, product, integer(amount) ?: return null, compact(each) ?: return null)
         }
-        claimedSell.matchEntire(text)?.destructured?.let { (_, amount, product, each) ->
-            return ChatUpdate.Claimed(OrderType.SELL, product, integer(amount) ?: return null, compact(each) ?: return null)
+        claimedSell.matchEntire(text)?.destructured?.let { (coins, amount, product, each) ->
+            val count = integer(amount) ?: return null
+            val price = compact(each) ?: return null
+            val multiplier = if (coins.last().isDigit() && each.last().isDigit()) {
+                decimal(coins)?.let { sellMultiplier(it, count, price) }
+            } else null
+            return ChatUpdate.Claimed(OrderType.SELL, product, count, price, multiplier)
         }
         sellCancelled.matchEntire(text)?.destructured?.let { (amount, product) ->
             return ChatUpdate.SellCancelled(product, integer(amount) ?: return null)
@@ -98,8 +113,25 @@ internal object BazaarOrderTrackerLogic {
         return null
     }
 
-    fun apply(orders: List<Order>, update: ChatUpdate): List<Order> = when (update) {
-        is ChatUpdate.Setup -> orders + Order(update.type, update.product, update.amount, update.totalCoins / update.amount)
+    private fun sellMultiplier(net: Double, count: Int, price: Double): Double? {
+        val gross = count * price
+        val uncertainty = if (price >= 1_000) (count + 1.0) / 2 else 1.0
+        if (gross < 2_000 * uncertainty || net !in gross * 0.9..gross) return null
+        return listOf(0.9875, 0.98875, 0.99).firstOrNull { abs(gross * it - net) <= uncertainty }
+            ?: ((net + uncertainty) / gross).coerceAtMost(1.0)
+    }
+
+    fun apply(orders: List<Order>, update: ChatUpdate, sellMultiplier: Double? = null): List<Order> = when (update) {
+        is ChatUpdate.Setup -> {
+            val unit = update.totalCoins / update.amount
+            if (update.type == OrderType.BUY) {
+                orders + Order(update.type, update.product, update.amount, unit)
+            } else {
+                val price = round(unit / (sellMultiplier ?: 0.9875) * 10) / 10
+                val minimum = ceil((update.totalCoins - 1.0) * 10 / update.amount / (sellMultiplier ?: 0.99)) / 10
+                orders + Order(update.type, update.product, update.amount, price, minimumPrice = minOf(price, minimum))
+            }
+        }
         is ChatUpdate.Filled -> {
             val open = orders.indices.filter { orders[it].type == update.type && orders[it].product == update.product && !orders[it].full }
             val index = open.filter { orders[it].amount == update.amount }.ifEmpty { open }
@@ -152,7 +184,7 @@ internal object BazaarOrderTrackerLogic {
         }
     }
 
-    fun isOutdated(order: Order, quote: BazaarPrice?): Boolean = !order.full && isOutdated(order.type, order.pricePerUnit, quote)
+    fun isOutdated(order: Order, quote: BazaarPrice?): Boolean = !order.full && isOutdated(order.type, order.minimumPrice, quote)
 
     fun orderType(name: String): OrderType = if (name.startsWith("BUY", ignoreCase = true)) OrderType.BUY else OrderType.SELL
 

@@ -1,5 +1,6 @@
 package dev.gsm.features.dungeons
 
+import dev.gsm.features.dungeons.tracker.RunChat
 import dev.gsm.util.formatSecondsHundredths
 
 internal data class FinishedRunSplits(
@@ -15,6 +16,7 @@ internal class RunSplitsTracker {
         private set
     var finishedAtMs: Long? = null
         private set
+    private var resultFinal = false
     private val times = linkedMapOf<DungeonSplit, Long>()
     val recorded: Map<DungeonSplit, Long> get() = times
 
@@ -29,14 +31,22 @@ internal class RunSplitsTracker {
             return null
         }
         val start = startedAtMs ?: return null
-        if (finishedAtMs != null) return null
-        if (message == DungeonBossMessage.RunCompleted) {
-            finishedAtMs = nowMs
-            return FinishedRunSplits(floor ?: currentFloor, times.toMap(), (nowMs - start).coerceAtLeast(0L))
-        }
+        if (resultFinal) return null
         if (DungeonBossParser.isDefeat(line)) {
-            finishedAtMs = nowMs
+            finishedAtMs = finishedAtMs ?: nowMs
+            resultFinal = true
             return null
+        }
+        if (message == DungeonBossMessage.RunCompleted || finishedAtMs != null) {
+            val end = finishedAtMs ?: nowMs
+            finishedAtMs = end
+            val result = RunChat.parse(line)
+            if (result !is RunChat.Line.BossDefeated) {
+                resultFinal = result == RunChat.Line.ExtraStats
+                return null
+            }
+            resultFinal = true
+            return FinishedRunSplits(floor ?: currentFloor, times.toMap(), (end - start).coerceAtLeast(0L))
         }
         val split = DungeonSplits.matchSplit(floor ?: currentFloor, line) ?: return null
         times.putIfAbsent(split, (nowMs - start).coerceAtLeast(0L))
@@ -47,6 +57,7 @@ internal class RunSplitsTracker {
         floor = null
         startedAtMs = null
         finishedAtMs = null
+        resultFinal = false
         times.clear()
     }
 }

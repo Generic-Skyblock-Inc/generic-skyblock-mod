@@ -26,20 +26,19 @@ internal object AutoRequeue : Feature(
 
     private val scheduler = AutoRequeueScheduler()
     private var run = -1
-    private var partyMemberLeftThisRun = false
+    private val party = AutoRequeueLogic()
 
     init {
         listen<ChatMessageEvent>(GsmMod.events) { event ->
             if (event.actionbar) return@listen
             syncRun()
             val clean = stripFormatting(event.plain).trim()
-            if (abortOnLeave.value && AutoRequeueLogic.isPartyLeave(clean)) {
-                partyMemberLeftThisRun = true
+            if (party.recordPartyLeave(clean) && abortOnLeave.value) {
                 if (scheduler.cancel()) ClientFeedback.sendClientMessage("auto requeue cancelled: party member left")
                 return@listen
             }
             if (!RunEndParser.isRunEnd(clean) && DungeonBossParser.parse(clean) != DungeonBossMessage.RunCompleted) return@listen
-            if (abortOnLeave.value && partyMemberLeftThisRun) {
+            if (abortOnLeave.value && party.blocksRequeue) {
                 ClientFeedback.sendClientMessage("auto requeue skipped: party member left")
                 return@listen
             }
@@ -59,7 +58,11 @@ internal object AutoRequeue : Feature(
                 return@listen
             }
             if (scheduler.pollReady(nowMs())) {
-                event.client.connection?.sendCommand("instancerequeue")
+                if (abortOnLeave.value && party.blocksRequeue) {
+                    ClientFeedback.sendClientMessage("auto requeue cancelled: party member left")
+                } else {
+                    event.client.connection?.sendCommand("instancerequeue")
+                }
             }
         }
         GsmMod.events.subscribe<WorldChangeEvent> { reset() }
@@ -73,7 +76,7 @@ internal object AutoRequeue : Feature(
 
     private fun reset() {
         scheduler.clear()
-        partyMemberLeftThisRun = false
+        party.clear()
     }
 
     private fun syncRun() {
@@ -83,21 +86,47 @@ internal object AutoRequeue : Feature(
     }
 }
 
-internal object AutoRequeueLogic {
-    private val leavePatterns = listOf(
-        "left the party",
-        "removed from the party",
-        "kicked from the party",
-        "disbanded the party",
-        "party has been disbanded",
-        "You left the party",
-        "You have left the party",
-        "has disconnected, they have 5 minutes to rejoin",
-    )
+internal class AutoRequeueLogic {
+    private val disconnected = mutableSetOf<String>()
+    private var memberLeft = false
 
-    fun isPartyLeave(clean: String): Boolean {
-        if (':' in clean) return false
-        return leavePatterns.any { clean.contains(it, ignoreCase = true) }
+    val blocksRequeue: Boolean get() = memberLeft || disconnected.isNotEmpty()
+
+    fun recordPartyLeave(clean: String): Boolean {
+        val change = connectionChange.matchEntire(clean)
+        if (change != null) {
+            val name = change.groupValues[1].lowercase()
+            if (change.groupValues[2] == "rejoined") disconnected.remove(name) else disconnected.add(name)
+            return false
+        }
+        if (!isPartyLeave(clean)) return false
+        memberLeft = true
+        return true
+    }
+
+    fun clear() {
+        disconnected.clear()
+        memberLeft = false
+    }
+
+    companion object {
+        private const val MEMBER = """(?:\[[^]]+]\s*)?(\w{1,16})(?: [ቾ⚒])?"""
+        private val connectionChange = Regex(
+            """(?:The party leader,? )?$MEMBER has (rejoined|disconnected, they have 5 minutes to rejoin before (?:they are removed from the party|the party is disbanded))\.""",
+        )
+        private val leave = Regex(
+            listOf(
+                """$MEMBER (?:has |have )?left the party""",
+                """$MEMBER (?:has been|have been|was|were) (?:removed|kicked) from (?:the|your) party(?: by $MEMBER| because .+)?""",
+                """$MEMBER (?:has )?disbanded the party""",
+                """(?:Your|The) party has been disbanded""",
+                """The party was disbanded because .+""",
+                """The party was transferred to $MEMBER because $MEMBER left""",
+            ).joinToString("|", "(?:", ")[.!]?"),
+            RegexOption.IGNORE_CASE,
+        )
+
+        fun isPartyLeave(clean: String): Boolean = ':' !in clean && leave.matches(clean)
     }
 }
 

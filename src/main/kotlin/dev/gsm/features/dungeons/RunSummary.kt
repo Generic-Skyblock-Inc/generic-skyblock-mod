@@ -19,6 +19,7 @@ import dev.gsm.features.dungeons.run.RunSummaryBlock
 import dev.gsm.features.dungeons.run.RunSummaryParser
 import dev.gsm.features.dungeons.run.RunSummaryPart
 import dev.gsm.features.dungeons.run.SummaryLine
+import dev.gsm.features.dungeons.tracker.RunChat
 import dev.gsm.ui.hud.HudLine
 import dev.gsm.ui.hud.HudManager
 import dev.gsm.ui.hud.HudSpan
@@ -111,6 +112,9 @@ internal object RunSummary : Feature(
             }
         }
         if (!summarized && DungeonBossParser.completesRun(line)) openBlock()
+        if (RunChat.parse(line) == RunChat.Line.ExtraStats && includes(RunSummaryPart.RUN_TIME)) {
+            print(block.offer(RunSummaryPart.RUN_TIME, listOfNotNull(RunTimer.finishedRunLine()).map { SummaryLine(it) }))
+        }
         val scoreLine = parser.observe(line) ?: return
         if (includes(RunSummaryPart.SCORE)) print(block.offer(RunSummaryPart.SCORE, listOf(SummaryLine(scoreLine))))
     }
@@ -119,12 +123,12 @@ internal object RunSummary : Feature(
         summarized = true
         val awaited = buildSet {
             if (includes(RunSummaryPart.SCORE)) add(RunSummaryPart.SCORE)
+            if (includes(RunSummaryPart.RUN_TIME)) add(RunSummaryPart.RUN_TIME)
             if (includes(RunSummaryPart.PLAYER_SECRETS) && tracksSecrets && secretRun?.phase == SecretPhase.Counting) {
                 add(RunSummaryPart.PLAYER_SECRETS)
             }
         }
         block.open(nowMs(), awaited)
-        offer(RunSummaryPart.RUN_TIME) { listOfNotNull(RunTimer.finishedRunLine()) }
         offer(RunSummaryPart.PHASE_TIMES) { listOfNotNull(DungeonBoss.phaseTimesLine()) }
         offer(RunSummaryPart.ROOM_SPLITS, RoomInfo::roomSplitLines)
     }

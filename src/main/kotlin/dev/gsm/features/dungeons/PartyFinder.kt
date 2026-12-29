@@ -316,16 +316,27 @@ internal object PartyFinder : Feature(
 
 internal object PartyMembershipTracker {
     fun statusChange(clean: String): Boolean? {
-        if (':' in clean) return null
         return when {
-            clean.contains("You left the party") ||
-                clean.contains("You have left the party") ||
-                clean.contains("You are not currently in a party") ||
+            clean.startsWith("Party Leader: ") || clean.startsWith("Party Members: ") ||
+                clean.startsWith("Party Moderators: ") || clean.startsWith("You'll be partying with: ") -> true
+            ':' in clean -> null
+            clean.startsWith("You left the party") ||
+                clean.startsWith("You have left the party") ||
+                clean.startsWith("You are not currently in a party") ||
+                clean.startsWith("You are not in a party") ||
+                clean == "You must be in a party to join the party channel!" ||
+                clean.startsWith("The party was disbanded") ||
                 clean.contains("party has been disbanded") ||
                 clean.contains("has disbanded the party") ||
-                clean.contains("You have been kicked from the party") ||
-                clean.contains("You were removed from the party") -> false
-            clean.contains("You have joined ") && clean.contains("party") ||
+                clean.startsWith("You have been kicked from the party") ||
+                clean.startsWith("You were kicked from the party") ||
+                clean.startsWith("You have been removed from the party") ||
+                clean.startsWith("You were removed from the party") -> false
+            clean.startsWith("You have joined ") && clean.contains("party") ||
+                clean.startsWith("You are already in a party!") ||
+                clean == "You have successfully created a new party!" ||
+                clean.startsWith("Party Members (") ||
+                clean.startsWith("The party was transferred to ") ||
                 clean.contains("joined the party") ||
                 clean.startsWith("Party Finder > ") && clean.contains("joined the") -> true
             else -> null

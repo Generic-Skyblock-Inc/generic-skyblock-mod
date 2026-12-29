@@ -1,5 +1,6 @@
 package dev.gsm.features.farming
 
+import dev.gsm.core.data.MarketNames
 import dev.gsm.core.data.PriceService
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.util.ActiveClock
@@ -322,7 +323,7 @@ internal object GardenSuiteLogic {
 
     fun bazaarId(displayName: String): String {
         val normalized = SkyBlockNumbers.normalizeItemId(displayName)
-        return idAliases[normalized] ?: normalized
+        return idAliases[normalized] ?: MarketNames.ids(normalized).firstOrNull() ?: normalized
     }
 
     fun visitorOffer(raw: List<String>): VisitorOffer? {

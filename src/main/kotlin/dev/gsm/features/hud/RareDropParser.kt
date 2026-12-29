@@ -65,6 +65,7 @@ internal object RareDropParser {
     private val bonus = Regex("""\s*\(\+([\d,.]+)%?\s*([^)]*)\)$""")
     private val magicFindLabel = Regex("""^(?:[✯]\s*)?Magic Find$""")
     private val cocoaleech = Regex("""\s*\(Cocoaleech\)$""")
+    private val leadingCount = Regex("""^([\d,]+)x\s+(.+)$""")
     private val count = Regex("""\s+x([\d,]+)$""")
     private val petLevel = Regex("""^\[Lvl \d+] """)
     private val rarityWord = Regex("""^(COMMON|UNCOMMON|RARE|EPIC|LEGENDARY|MYTHIC) (.+)$""")
@@ -103,6 +104,10 @@ internal object RareDropParser {
             body = body.substring(0, it.range.first)
         }
         body = unwrap(body.trim())
+        leadingCount.matchEntire(body)?.let {
+            amount = SkyBlockNumbers.parseGroupedInt(it.groupValues[1])?.takeIf { value -> value > 0 } ?: return null
+            body = it.groupValues[2]
+        }
         val levelled = petLevel.find(body)
         if (levelled != null) body = body.substring(levelled.range.last + 1)
         var petRarity: String? = null

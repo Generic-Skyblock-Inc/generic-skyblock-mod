@@ -112,7 +112,10 @@ internal object SlayerProfit : Feature(
 
     override fun onEnable() {
         if (!totalsLoaded) loadTotals()
-        if (GsmMod.skyBlock.inSkyBlock) fight.scoreboard(GsmMod.skyBlock.scoreboardLines, nowMs())
+        if (GsmMod.skyBlock.inSkyBlock) {
+            val now = nowMs()
+            onFightUpdate(fight.scoreboard(GsmMod.skyBlock.scoreboardLines, now), now)
+        }
     }
 
     override fun onDisable() {

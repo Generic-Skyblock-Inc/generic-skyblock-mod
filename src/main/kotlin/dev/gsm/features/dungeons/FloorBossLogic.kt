@@ -8,6 +8,7 @@ import dev.gsm.util.stripFormatting
 import net.minecraft.core.BlockPos
 import net.minecraft.world.item.DyeColor
 import net.minecraft.world.phys.AABB
+import kotlin.math.abs
 import kotlin.math.roundToLong
 
 internal object FloorBossLogic {
@@ -46,14 +47,14 @@ internal object FloorBossLogic {
     )
 
     private val crystalPickup = Regex("""^(\w+) picked up an Energy Crystal!$""")
-    private val crystalPlace = Regex("""^(\w+) placed an Energy Crystal!$""")
+    private val crystalActivation = Regex("""[1-3]/2 Energy Crystals are now active!""")
     private const val STORM_CHECK_PERIOD = 20
     private const val PURPLE_AFTER_LIGHTNING = 109
     private const val PURPLE_PAD_LEAD = 41
 
     fun crystalPicker(line: String): String? = crystalPickup.matchEntire(line)?.groupValues?.get(1)
 
-    fun crystalPlacer(line: String): String? = crystalPlace.matchEntire(line)?.groupValues?.get(1)
+    fun crystalsActive(line: String): Boolean = crystalActivation.matches(line)
 
     fun inCore(x: Double, y: Double, z: Double): Boolean =
         x >= 39.0 && x < 71.0 && y >= 110.0 && y < 155.5 && z >= 54.0 && z < 118.0
@@ -169,12 +170,20 @@ internal class TerracottaWakeups {
 }
 
 internal class FloorSevenTimers {
+    private class CrystalPickup(val pickedAtMs: Long) {
+        var seen = false
+        var removedAtMs: Long? = null
+        var activatedAtMs: Long? = null
+    }
+
     var phase: DungeonBossPhase? = null
         private set
     var coreOpen = false
         private set
     private val pickers = linkedSetOf<String>()
     val crystalPickers: Set<String> get() = pickers
+    private var pickup: CrystalPickup? = null
+    val placingCrystal: Boolean get() = pickup != null
     private var phaseStart = 0L
     private var crystalsAt: Long? = null
     private var terminalsAt: Long? = null
@@ -187,6 +196,7 @@ internal class FloorSevenTimers {
         if (previous != null && next <= previous) return
         phase = next
         phaseStart = now
+        pickup = null
         crystalsAt = null
         if (next == DungeonBossPhase.GOLDOR) termStartAt = now + FloorBossLogic.GOLDOR_TERM_START_TICKS
         if (next > DungeonBossPhase.GOLDOR) {
@@ -200,6 +210,41 @@ internal class FloorSevenTimers {
 
     fun pickCrystal(player: String) {
         if (phase == DungeonBossPhase.MAXOR) pickers.add(player)
+    }
+
+    fun observeCrystalChat(line: String, self: String?, nowMs: Long): Boolean {
+        if (phase != DungeonBossPhase.MAXOR) return false
+        FloorBossLogic.crystalPicker(line)?.let { picker ->
+            pickCrystal(picker)
+            if (!picker.equals(self, ignoreCase = true)) return false
+            pickup = CrystalPickup(nowMs)
+            return true
+        }
+        val local = pickup ?: return false
+        when {
+            line == "The Energy Laser is charging up!" -> pickup = null
+            self != null && DungeonDeathLog.victim(line, self) == self -> pickup = null
+            local.seen && FloorBossLogic.crystalsActive(line) -> local.activatedAtMs = nowMs
+        }
+        return false
+    }
+
+    fun observeCrystalSlot(name: String, nowMs: Long): Long? {
+        val local = pickup ?: return null
+        if ("Energy Crystal" in stripFormatting(name)) {
+            local.seen = true
+            local.removedAtMs = null
+            return null
+        }
+        if (!local.seen) return null
+        val removed = local.removedAtMs ?: nowMs.also { local.removedAtMs = it }
+        val active = local.activatedAtMs
+        if (active != null && abs(removed - active) <= CRYSTAL_SYNC_MS) {
+            pickup = null
+            return removed - local.pickedAtMs
+        }
+        if (nowMs - removed > CRYSTAL_SYNC_MS) pickup = null
+        return null
     }
 
     fun maxorLaser(now: Long) {
@@ -259,11 +304,16 @@ internal class FloorSevenTimers {
         coreOpen = false
         phaseStart = 0L
         firstStormLightningHandled = false
+        pickup = null
         crystalsAt = null
         terminalsAt = null
         termStartAt = null
         crushAt = null
         pickers.clear()
+    }
+
+    private companion object {
+        const val CRYSTAL_SYNC_MS = 250L
     }
 }
 
@@ -324,8 +374,8 @@ internal class SpiritBowTimer {
         private const val CROWD_PREFIX = "[CROWD]"
         private val thornHitLines = listOf("another wound", "My energy, it goes away", "dizzy", "a delicate feeling")
         private val crowdLines = listOf(
-            "That wasn't fair!!!", "how to damage", "Cheaters!", "BOOOO", "missing easy shots like that", "missed the shot!",
-            "Keep dodging", "no thumbs", "can't aim",
+            "That wasn't fair!! He can't fight back!!", "how to damage", "Cheaters!", "BOOOO",
+            "missing easy shots like that", "missed the shot!", "Keep dodging", "no thumbs", "can't aim",
         )
     }
 }

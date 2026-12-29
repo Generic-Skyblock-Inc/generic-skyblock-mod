@@ -33,7 +33,7 @@ internal object PestProfitTracker {
         }
         return buildList {
             for (line in summary.lines.take(rowsShown)) {
-                add(dropLine(line.item, formatInteger(line.amount), line.value?.let(::formatCoins)))
+                add(dropLine(line.item, formatInteger(line.amount), line.value?.let(::formatCoins), line.id))
             }
             add(killsLine(formatInteger(summary.kills)))
             if (summary.spraysUsed > 0) add(spraysLine(formatInteger(summary.spraysUsed), formatCoins(summary.sprayCost)))
@@ -49,11 +49,11 @@ internal object PestProfitTracker {
         profitLine("1.8M", loss = false, unpriced = 0),
     )
 
-    private fun dropLine(item: String, amount: String, coins: String?): HudLine = HudItems.line(
+    private fun dropLine(item: String, amount: String, coins: String?, id: String = GardenSuiteLogic.bazaarId(item)): HudLine = HudItems.line(
         item,
         HudSpan(" x$amount: ", HudText.LABEL),
         if (coins != null) HudSpan(coins, HudText.COINS) else HudSpan("?", HudText.MUTED),
-        id = GardenSuiteLogic.bazaarId(item),
+        id = id,
     )
 
     private fun killsLine(kills: String): HudLine = HudText.line("Pests killed", kills, PEST_COLOR)

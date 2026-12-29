@@ -35,13 +35,16 @@ internal object VanquisherAlert : Feature(
     private const val ENTITY_SCAN_INTERVAL = 5
     private const val ENTITY_SCAN_RADIUS = 24.0
     private val vanquisherMention = Regex("""\bvanq(?:uisher)?\b""", RegexOption.IGNORE_CASE)
-    private val vanquisherDeath = Regex("""(?:^RARE DROP!.*Nether Star|^VANQUISHER DOWN!|Vanquisher (?:has been )?defeated)""", RegexOption.IGNORE_CASE)
+    private val netherStarDrop = Regex("""^RARE DROP!.*Nether Star""", RegexOption.IGNORE_CASE)
+    private val playerPrefix = Regex("""^(?:Party > )?(?:(?:\[[^\]]+]|[^\w\s:\[]+) )*(\w{1,16}): """)
 
     private val waypoint = toggle("vanquisher_waypoint", "Vanquisher Waypoint", true)
     private val shareVanquisherCoords = toggle("share_vanquisher_coords", "Share Coords in Party Chat", default = false)
 
     private val parser = CrimsonIsleParser()
-    private data class VanquisherMarker(val position: BlockPos, val expiresAtMs: Long, val label: String = "Vanquisher")
+    private data class VanquisherMarker(val position: BlockPos, val expiresAtMs: Long, val sender: String? = null) {
+        val label = sender?.let { "Vanquisher ($it)" } ?: "Vanquisher"
+    }
 
     @Volatile
     private var vanquisherMarker: VanquisherMarker? = null
@@ -64,6 +67,13 @@ internal object VanquisherAlert : Feature(
         scanTicks = 0
     }
 
+    internal fun sharedSender(line: String): String? = playerPrefix.find(line)?.groupValues?.get(1)
+
+    internal fun clearsMarker(line: String, sender: String?): Boolean =
+        netherStarDrop.containsMatchIn(line) ||
+            (sender != null && line.substringAfter(": ", "").equals("Vanquisher dead!", ignoreCase = true) &&
+                sender.equals(sharedSender(line), ignoreCase = true))
+
     private fun onChat(event: ChatMessageEvent) {
         if (event.actionbar) return
         val now = nowMs()
@@ -84,22 +94,24 @@ internal object VanquisherAlert : Feature(
             return
         }
         val clean = stripFormatting(event.plain).trim()
-        if (vanquisherMarker != null && vanquisherDeath.containsMatchIn(clean)) {
+        val marker = vanquisherMarker
+        if (marker != null && clearsMarker(clean, marker.sender)) {
             clear()
             return
         }
         if (!waypoint.value || !vanquisherMention.containsMatchIn(clean)) return
         val shared = WaypointParser.parse(event.plain, now, VANQUISHER_LIFETIME_MS) ?: return
         val localPlayer = Minecraft.getInstance().player?.gameProfile?.name
-        if (shared.sender != null && shared.sender.equals(localPlayer, ignoreCase = true)) return
-        val label = shared.sender?.let { "Vanquisher ($it)" } ?: "Vanquisher"
-        vanquisherMarker = VanquisherMarker(
+        val sender = shared.sender ?: sharedSender(clean)?.takeUnless { it.equals("x", ignoreCase = true) }
+        if (sender != null && sender.equals(localPlayer, ignoreCase = true)) return
+        val sharedMarker = VanquisherMarker(
             BlockPos(shared.position.x, shared.position.y, shared.position.z),
             now + VANQUISHER_LIFETIME_MS,
-            label,
+            sender,
         )
+        vanquisherMarker = sharedMarker
         trackedEntityId = null
-        PopupManager.toast(label, shared.position.toString(), HudText.WARN, sound = SoundEvents.EXPERIENCE_ORB_PICKUP, tag = "crimson_isle:vanquisher")
+        PopupManager.toast(sharedMarker.label, shared.position.toString(), HudText.WARN, sound = SoundEvents.EXPERIENCE_ORB_PICKUP, tag = "crimson_isle:vanquisher")
     }
 
     private fun onTick(event: ClientTickEvent) {

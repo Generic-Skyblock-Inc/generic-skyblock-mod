@@ -26,7 +26,7 @@ internal object RareDropAnimation {
 
     private val dungeonChestLine = Regex("""^\s{3,}(?!.*:)(?:RARE REWARD!\s+)?(.+)$""")
     private val trophyDiscoveryLine = Regex("""^NEW DISCOVERY:\s+(.+?)\s+DIAMOND$""")
-    private val trophyCatchLine = Regex("""^(?:\S+\s+)?TROPHY FISH!\s+You caught\s+(?:an?\s+)?(.+?)\s+DIAMOND\s*[.!]?(?:\s*\(.+\)[.!]?)?$""")
+    private val trophyCatchLine = Regex("""^(?:\S+\s+)?TROPHY (?:FISH|FROG)!\s+You caught\s+(?:an?\s+)?(.+?)\s+DIAMOND\s*[.!]?(?:\s*\(.+\)[.!]?)?$""")
 
     private val rngItemIds = mapOf(
         "Enchanted Book (Chimera I)" to "ULTIMATE_CHIMERA;1",
@@ -80,13 +80,13 @@ internal object RareDropAnimation {
         "Golden Fish" to "GOLDEN_FISH_DIAMOND",
         "Gusher" to "GUSHER_DIAMOND",
         "Karate Fish" to "KARATE_FISH_DIAMOND",
-        "Lava Horse" to "LAVA_HORSE_DIAMOND",
+        "Lavahorse" to "LAVA_HORSE_DIAMOND",
         "Mana Ray" to "MANA_RAY_DIAMOND",
         "Moldfin" to "MOLDFIN_DIAMOND",
         "Skeleton Fish" to "SKELETON_FISH_DIAMOND",
         "Slugfish" to "SLUGFISH_DIAMOND",
         "Soul Fish" to "SOUL_FISH_DIAMOND",
-        "Steaming Hot Flounder" to "STEAMING_HOT_FLOUNDER_DIAMOND",
+        "Steaming-Hot Flounder" to "STEAMING_HOT_FLOUNDER_DIAMOND",
         "Sulphur Skitter" to "SULPHUR_SKITTER_DIAMOND",
         "Vanille" to "VANILLE_DIAMOND",
         "Volcanic Stonefish" to "VOLCANIC_STONEFISH_DIAMOND",

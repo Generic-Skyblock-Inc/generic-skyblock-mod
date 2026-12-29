@@ -11,7 +11,7 @@ internal data class BlockCoord(val x: Int, val y: Int, val z: Int) {
 }
 
 internal object ForagingLogic {
-    private val timber = Regex("""TIMBER! You felled the entire (\w+) Tree!""")
+    private val treeContribution = Regex("""You helped cut \d+(?:\.\d+)?% of the (\w+) Tree\.(?: \(x\d+\))?""")
     private val sweepStat = Regex("""Sweep:\s*[∮]*\s*(\d+(?:\.\d+)?)""")
     private val axeSweepStat = Regex("""Sweep:\s*[∮]*\s*\+?(\d+(?:\.\d+)?)""")
     private val treeProgressPercent = Regex("""(\d+(?:\.\d+)?)%""")
@@ -25,7 +25,7 @@ internal object ForagingLogic {
         else -> null
     }
 
-    fun felledTree(line: String): String? = timber.matchEntire(line.trim())?.groupValues?.get(1)
+    fun felledTree(line: String): String? = treeContribution.matchEntire(line.trim())?.groupValues?.get(1)
 
     fun sweepStat(tabLines: List<String>): Double? =
         tabLines.firstNotNullOfOrNull { sweepStat.find(it)?.groupValues?.get(1)?.toDoubleOrNull() }

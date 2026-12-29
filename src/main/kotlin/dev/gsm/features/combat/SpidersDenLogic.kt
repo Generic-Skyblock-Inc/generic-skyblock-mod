@@ -85,11 +85,13 @@ internal class ArachneAltar {
     fun chat(raw: String) {
         val line = stripFormatting(raw).trim()
         when {
-            line.startsWith(PLACED_PREFIX) && CALLING in line -> {
+            line.startsWith(PLACED_PREFIX) && (CALLING in line || CRYSTAL in line) -> {
                 summoning = true
-                callings = callingCount.find(line)?.groupValues?.get(1)?.toInt() ?: callings
+                spawned = false
+                callings = callingCount.find(line)?.groupValues?.get(1)?.toInt()
             }
-            line.startsWith(PLACED_PREFIX) && CRYSTAL in line -> summoning = true
+            line.startsWith("${BOSS_PREFIX}No, this is impossible...") ||
+                line.startsWith("${BOSS_PREFIX}I will be back, even stronger!") -> return
             line.startsWith(BOSS_PREFIX) -> {
                 summoning = true
                 spawned = true

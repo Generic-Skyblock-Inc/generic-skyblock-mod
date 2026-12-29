@@ -343,7 +343,8 @@ internal object PestExtrasLogic {
         clean.contains("Crop Fever", ignoreCase = true) && (clean.contains("caught", ignoreCase = true) || clean.contains("activated", ignoreCase = true))
 
     fun isCropFeverEnd(clean: String): Boolean =
-        clean.contains("Crop Fever", ignoreCase = true) && (clean.contains("worn off", ignoreCase = true) || clean.contains("ended", ignoreCase = true))
+        clean == "GONE! Your CROP FEVER has been cured!" ||
+            clean.contains("Crop Fever", ignoreCase = true) && (clean.contains("worn off", ignoreCase = true) || clean.contains("ended", ignoreCase = true))
 
     fun isCoinRainStart(clean: String): Boolean =
         clean.contains("COIN RAIN!", ignoreCase = true) || clean.contains("Coin Rain activated", ignoreCase = true)

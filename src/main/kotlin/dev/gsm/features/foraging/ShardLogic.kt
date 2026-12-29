@@ -210,6 +210,7 @@ internal object ShardChat {
         for (pattern in gains) {
             val match = pattern.regex.matchEntire(plain) ?: continue
             val name = match.groups["name"]?.value?.takeIf(String::isNotBlank) ?: continue
+            if (pattern.source == ShardSource.FISHING && name == "Prismarine") return null
             val rawAmount = if (pattern.hasAmount) match.groups["amount"]?.value else null
             val amount = if (rawAmount == null) 1 else rawAmount.toIntOrNull()?.takeIf { it > 0 } ?: return null
             return ShardGain(name, amount, pattern.source)

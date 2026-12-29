@@ -28,8 +28,9 @@ internal object DungeonChatSpamRules {
             "[NPC] Mort: Here, I found this map when I first entered the dungeon.",
             "[NPC] Mort: You should find it useful if you get lost.",
             "[NPC] Mort: Good luck.",
+            "[NPC] Mort: I wish you the best of luck.",
             "[NPC] Mort: Talk to me to change your class and ready up.",
-            "Your active Potion Effects have been paused and stored. They will be restored when you leave Dungeons! You are not allowed to use existing Potion Effects while in Dungeons.",
+            "You are not allowed to use Potion Effects while in Dungeon, therefore all active effects have been paused and stored. They will be restored when you leave Dungeon!",
             "You can no longer consume or splash any potions during the remainder of this Dungeon run!",
         ).forEach { put(it, DungeonChatSpam.PREPARE) }
         put("A shiver runs down your spine...", DungeonChatSpam.AMBIENCE)
@@ -47,7 +48,7 @@ internal object DungeonChatSpamRules {
             "This lever has already been used.",
             "You cannot do that in this room!",
             "You do not have the key for this door!",
-            "You have already opened this dungeon chest!",
+            "You have already opened a Dungeon chest for this run!",
             "You cannot use abilities in this room!",
             "A mystical force in this room prevents you from using that ability!",
         ).forEach { put(it, DungeonChatSpam.NOT_POSSIBLE) }
@@ -56,6 +57,7 @@ internal object DungeonChatSpamRules {
             "Guided Sheep is now available!",
             "Creeper Veil Activated!",
             "Creeper Veil De-activated!",
+            "Creeper Veil De-activated! (Expired)",
         ).forEach { put(it, DungeonChatSpam.ABILITY) }
         listOf(
             "Though I sit stationary in this prison that is The Catacombs, my knowledge knows no bounds.",
@@ -79,6 +81,7 @@ internal object DungeonChatSpamRules {
         ),
         DungeonChatSpam.PICKUP to regexes(
             """.+ has obtained (?:Superboom TNT(?: x\d+)?|Revive Stone|Premium Flesh|Beating Heart)!""",
+            """ESSENCE! \w+ found (?:x\d+|some) \w+ Essence!""",
             """.+ found a Wither Essence! Everyone gains an extra essence!""",
             """.+ the Fairy: (?:You killed me!.+|Have a great life!)""",
             """.+ picked up your .+ Orb!""",
@@ -89,7 +92,7 @@ internal object DungeonChatSpamRules {
             """DUNGEON BUFF! .*Blessing of .+""",
             """A Blessing of .+ was picked up!""",
             """.+ has obtained Blessing of .+!""",
-            """(?:Also )?Grant(?:s|ed) you .+""",
+            """(?:Grant(?:s|ed)|Also granted) you .+""",
         ),
         DungeonChatSpam.DAMAGE to regexes(
             """.+ struck you for [\d,.]+(?: true)? damage[.!]""",
@@ -108,6 +111,7 @@ internal object DungeonChatSpamRules {
             """.+ healed you for .+ health!""",
             """Your bone plating reduced the damage you took by .+!""",
             """.+ formed a tether with you!""",
+            """You formed a tether with \w+!""",
             """Your tether with .+ healed you for .+ health\.""",
             """Your Spirit Pet (?:healed|hit) .+""",
             """You need at least \d+ mana to activate this!""",

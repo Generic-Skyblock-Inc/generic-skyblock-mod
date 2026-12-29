@@ -108,7 +108,7 @@ internal enum class PublicChatSpam(val label: String, val pattern: Regex) {
     GUILD_RECRUITING("Guild recruiting", Regex("""\bguild\b.*\b(?:recruit(?:ing)?|looking for members|apply)\b|\brecruiting\b""", RegexOption.IGNORE_CASE)),
 }
 
-private val cooldown = Regex("""(?:This ability is on cooldown(?: for \d+(?:\.\d+)?s)?[.!]|No more charges, next one in [\d.]+s!|Please wait [\d.]+ seconds? (?:before using this ability again|to use this ability)!?|You can(?:not|'t) use this ability for [\d.]+s!?)""")
+private val cooldown = Regex("""(?:Your Pickaxe ability is on cooldown for \d+s\.(?: \(x\d+\))?|This ability is on cooldown(?: for \d+(?:\.\d+)?s)?[.!]|No more charges, next one in [\d.]+s!|Please wait [\d.]+ seconds? (?:before using this ability again|to use this ability)!?|You can(?:not|'t) use this ability for [\d.]+s!?)""")
 private val autopet = Regex("""Autopet equipped your \[Lvl \d+] .+! VIEW RULE(?: \(\d+\))?""")
 private val tip = Regex("""You tipped \d+ players? in \d+(?: different)? games?!""")
 private val combo = Regex("""\+[\d,]+ Kill Combo(?: \+[\d,]+(?:% . Magic Find| coins per kill|\s?[☯\p{Co}] Combat Wisdom))?|(?:Your Kill Combo has expired! You reached a )?[\d,]+ Kill Combo!""")
@@ -118,14 +118,14 @@ private val blockedTeleport = Regex("""There are blocks in the way!""")
 private val heal = Regex("""You healed yourself for [\d,.]+ health!|\w{1,16} healed you for [\d,.]+ health!""")
 private val abilityDamage = Regex("""Your [A-Z][\w' ]+ hit [\d,]+ enem(?:y|ies) for [\d,.]+ damage\.""")
 private val teleportPad = Regex("""Warped from the .+ Teleport Pad to the .+ Teleport Pad!|This Teleport Pad does not have a destination set!""")
-private val dailyBuff = Regex("""New day! Your (?:Sky Mall|Lottery|Beekeeper) buff changed!|New buff: .+|You can disable this messaging by toggling (?:Sky Mall|Lottery|BeeKeeper) in your /hot[mf]!""")
+private val dailyBuff = Regex("""New day! Your (?:Sky Mall|Lottery|Beekeeper) buff changed!|New buff: .+|You can disable this messaging by toggling (?:Sky Mall|Lottery|Beekeeper) in your /hot[mf]!""")
 private val showOff = Regex("""(?:\[\d+]\s+)?(?:[^\w\s\[]\s+)?(?:\[[A-Z+]+]\s+)?\w{1,16}(?: [^\w\s\[\]]+)* (?:is holding|is wearing|is friends with a|has) \[.+]""")
 private val profile = Regex("""You are playing on profile: .+|Profile ID: [0-9a-f-]+|Your profile was changed to: .+|Welcome to Hypixel SkyBlock!""")
 private val warping = Regex("""Sending to server \S+\.\.\.|Warping(?: you to your SkyBlock island)?\.\.\.|Request join for .+""")
 private val guildExp = Regex("""You earned [\d,]+ GEXP(?: \+ [\d,]+ Event EXP)? from playing SkyBlock!""")
 private const val STASH_PART = """(?:You have [\d,]+ (?:items?|materials?) stashed away!|\(This totals [\d,]+ types? of (?:items?|materials?) stashed!\)|>>> CLICK HERE to pick (?:it|them) up! <<<)"""
 private val stash = Regex("""$STASH_PART(?:\s+$STASH_PART)*+""")
-private val death = Regex("""☠ .+""")
+private val death = Regex("""☠ (?:\w+ (?:was|were|fell|died|burned|fainted|suffocated|froze|underestimated|failed|drowned|disconnected and became a ghost)\b.*|Team Treasurite's .+)""")
 private val sacks = Regex("""\[Sacks] [+-][\d,]+ items?(?:, -[\d,]+ items?)?\. \(Last \d+s\.\)""")
 
 private val joinLeave = Regex("""(?:Friend|Guild) > (?:\[[^]]+]\s*)?\w{1,16} (?:joined|left)\.""")

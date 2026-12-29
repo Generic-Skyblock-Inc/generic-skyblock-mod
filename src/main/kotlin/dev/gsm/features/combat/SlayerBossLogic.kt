@@ -350,12 +350,7 @@ internal object SlayerBossLogic {
                 null
             }
             SlayerParsers.Message.SLAIN -> slay(nowMs)
-            SlayerParsers.Message.COMPLETED -> slay(nowMs).also { endQuest() }
-            SlayerParsers.Message.COCOONED -> {
-                slay(nowMs)
-                endQuest()
-                null
-            }
+            SlayerParsers.Message.COCOONED, SlayerParsers.Message.COMPLETED -> slay(nowMs).also { endQuest() }
             SlayerParsers.Message.ENDED -> {
                 endQuest()
                 null

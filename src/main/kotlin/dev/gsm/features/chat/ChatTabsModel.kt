@@ -2,6 +2,7 @@ package dev.gsm.features.chat
 
 import dev.gsm.command.ShortcutRegistry
 import dev.gsm.core.config.ConfigManager
+import dev.gsm.features.combat.SlayerHelpersLogic
 import dev.gsm.features.fishing.FishingParsers
 import dev.gsm.features.hud.RareDropParser
 import dev.gsm.util.DeadlineRegex
@@ -634,11 +635,15 @@ internal class ChatTabState {
 internal object ChatTabsLogic {
     private val partyChat = Regex("""^Party(?: Finder)? > """)
     private val partyFinderChat = Regex("""^Party Finder > """)
+    private val rankOrLevel = """(?:\[\d+] )?(?:[^\w\s\[]{1,2} )?(?:\[[^]]+] )?"""
+    private val partyInvite = Regex("""^(?:-+\R)?$rankOrLevel(\w{1,16}) has invited you to join their party!""")
     private val partyNotice = Regex(
         """^(?:You have joined .+ party!|You left the party\.|The party was disbanded.*|You are not (?:currently )?in a party.*|""" +
             """You have been kicked from the party.*|Party (?:Leader|Moderators|Members)\b.*|.+ (?:joined|left) the party\.|""" +
             """.+ (?:has )?invited .+ to (?:the|your|their) party!.*|.+ has disbanded the party!|.+ has been removed from the party\.|""" +
-            """.+ (?:has been|was) (?:promoted|demoted) .*|The party was transferred to .*|You are now the party leader[.!]?|Party Warp.*)$""",
+            """.+ (?:has been|was) (?:promoted|demoted) .*|The party was transferred to .*|You are now the party leader[.!]?|""" +
+            """The party leader,? $rankOrLevel\w{1,16} has (?:disconnected, .*|rejoined\.)|""" +
+            """The party invite (?:from|to) $rankOrLevel\w{1,16} has expired\.|(?:SkyBlock )?Party Warp.*)$""",
     )
     private val guildChat = Regex("""^Guild > """)
     private val guildExp = Regex("""^You earned [\d,]+ GEXP\b""")
@@ -659,12 +664,11 @@ internal object ChatTabsLogic {
     private val publicSender = Regex(
         """^(?:\[\d+] )?(?:[^\w\s\[]{1,2} )?(?:\[[^]]+] )?(\w{1,16})(?:\s+[^\w\s:]{1,3})?: """,
     )
-    private val rankOrLevel = """(?:\[\d+] )?(?:[^\w\s\[]{1,2} )?(?:\[[^]]+] )?"""
     private val noticeSenders = listOf(
         Regex("""^(?:Friend|Guild) > (?:\[[^]]+] )?(\w{1,16}) (?:joined|left)\."""),
         Regex("""^Party Finder > (\w{1,16}) joined """),
         Regex("""^$rankOrLevel(\w{1,16}) (?:joined|left) the party\."""),
-        Regex("""^$rankOrLevel(\w{1,16}) has invited you to join"""),
+        partyInvite,
         Regex("""^You have joined $rankOrLevel(\w{1,16})['’]s? party!"""),
         Regex("""^Friend request from $rankOrLevel(\w{1,16})"""),
         Regex("""^You are now friends with $rankOrLevel(\w{1,16})"""),
@@ -681,7 +685,8 @@ internal object ChatTabsLogic {
             """CHARM! |SYPHON! |FUSION! |You caught .+ Shards?\b)""",
     )
     private val fishingLine = Regex(
-        """^(?:(?:GOOD|GREAT|OUTSTANDING) CATCH!|DOUBLE HOOK!|TROPHY FISH!|TREASURE!|NEW DISCOVERY!|It's a Double Hook!|A Vanquisher is spawning nearby!)""",
+        """^(?:(?:GOOD|GREAT|OUTSTANDING) CATCH!|DOUBLE HOOK!|(?:[♔\p{Co}]\s*)?TROPHY (?:FISH|FROG)!|""" +
+            """TREASURE!|NEW DISCOVERY!|It's a Double Hook!|A Vanquisher is spawning nearby!)""",
     )
     private val sacksStashLine = Regex(
         """^(?:\[Sacks] |From stash: |You picked up .+ from your (?:item|material) stash|Moved [\d,]+ .+ from your Sacks |""" +
@@ -690,11 +695,16 @@ internal object ChatTabsLogic {
     private val economyLine = Regex(
         """^(?:\[Bazaar] |\[Auction] |You purchased .+ for [\d,.]+ coins|You claimed [\d,.]+ coins|Trade completed with |""" +
             """You (?:accepted|cancelled|declined) the trade|You received [\d,.]+ coins from |(?:BIN )?Auction started for |""" +
+            """You collected [\d,.]+ coins from selling .+ in an auction!|""" +
+            """You claimed .+ from (?:$rankOrLevel\w{1,16}['’]s|(?:your|the) expired) auction!|""" +
+            """Claiming BIN auction\.\.\.|Setting up the auction\.\.\.|$rankOrLevel\w{1,16} (?:created a BIN auction for |collected an auction for )|""" +
             """You were outbid by |(?:Deposited|Withdrew) [\d,.]+ coins)""",
     )
     private val slayerLine = Regex(
         """^(?:SLAYER QUEST (?:STARTED|COMPLETE|FAILED|CANCELLED)!|NICE! SLAYER BOSS SLAIN!|Your Slayer Quest has been cancelled!|""" +
-            """SLAYER (?:MINI-)?BOSS\b|Talk to Maddox to claim your .+ Slayer XP!|LVL UP! .+ Slayer LVL |RNG Meter - )""",
+            """SLAYER (?:MINI-?)?BOSS\b|Your Slayer Kill gave you |You received kill credit for assisting on a slayer miniboss!|""" +
+            """Visit Maddox in the Hub's tavern to complete Slayer quests!|(?:» )?\w+ Slayer LVL \d+|""" +
+            """(?:» )?Talk to Maddox to claim your .+ Slayer XP!|LVL UP! .+ Slayer LVL |RNG Meter - )""",
     )
     private val dungeonLine = Regex(
         """^(?:\[BOSS] |\[STATUE] |☠ .+ (?:became a ghost|died|was killed)\.|DUNGEON BUFF!|PUZZLE SOLVED!|PUZZLE FAIL!|""" +
@@ -704,8 +714,8 @@ internal object ChatTabsLogic {
     )
     private val npcLine = Regex("""^\[(?:NPC|BOSS|Mayor)] """)
     private val skillsLine = Regex(
-        """^(?:(?:SKILL|SKYBLOCK|COLLECTION|CATACOMBS|CLASS|BESTIARY|PET) LEVEL UP\b|Your \[Lvl \d+] .+ leveled up to level \d+!|""" +
-            """BESTIARY (?:FAMILY UNLOCKED|MILESTONE)|HEART OF THE MOUNTAIN|COMMISSION COMPLETE|.+ Commission Complete!)""",
+        """^(?:(?:SKILL|SKYBLOCK|COLLECTION|CATACOMBS|CLASS|BESTIARY|PET) LEVEL UP\b|Your .+ leveled up to level \d+!|""" +
+            """(?:You gained )?\+[\d,]+ SkyBlock XP\b|BESTIARY (?:FAMILY UNLOCKED|MILESTONE)|HEART OF THE MOUNTAIN|COMMISSION COMPLETE|.+ Commission Complete!)""",
     )
     private val chatChannelCommand = Regex("""^chat\s+(\S+)\s*$""", RegexOption.IGNORE_CASE)
 
@@ -745,7 +755,7 @@ internal object ChatTabsLogic {
                 sources += ChatSource.PUBLIC
                 isPlayerChat = true
             }
-            partyNotice.matches(clean) -> {
+            partyInvite.containsMatchIn(clean) || partyNotice.matches(clean) -> {
                 sources += ChatSource.PARTY
             }
             guildExp.containsMatchIn(clean) -> {
@@ -763,7 +773,12 @@ internal object ChatTabsLogic {
             }
             if (sacksStashLine.containsMatchIn(clean)) sources += ChatSource.SACKS_STASH
             if (economyLine.containsMatchIn(clean)) sources += ChatSource.ECONOMY
-            if (slayerLine.containsMatchIn(clean)) sources += ChatSource.SLAYER
+            if (slayerLine.containsMatchIn(clean) ||
+                (clean.startsWith("MINIBOSS!") || clean.startsWith("Your hit ") || clean.startsWith("Strike ")) &&
+                SlayerHelpersLogic.chatSpam(clean) != null
+            ) {
+                sources += ChatSource.SLAYER
+            }
             if (dungeonLine.containsMatchIn(clean)) sources += ChatSource.DUNGEONS
             if (npcLine.containsMatchIn(clean)) sources += ChatSource.NPC
             if (skillsLine.containsMatchIn(clean)) sources += ChatSource.SKILLS

@@ -26,14 +26,15 @@ internal class FishingCatchSequence {
     private var pendingDoubleHook: Long? = null
 
     fun chat(line: String, now: Long): FishingCatch? {
-        if (FishingParsers.doubleHook(line)) {
-            pendingDoubleHook = now
+        val creature = FishingParsers.caughtCreature(line)
+        val hook = FishingParsers.doubleHook(line)
+        if (creature == null) {
+            if (hook) pendingDoubleHook = now
+            else if (FishingParsers.isTreasureCatch(line) || FishingParsers.isVanquisher(line)) clear()
             return null
         }
-        if (FishingParsers.isTreasureCatch(line) || FishingParsers.isVanquisher(line)) clear()
-        val creature = FishingParsers.caughtCreature(line) ?: return null
         val doubled = FishingParsers.canBeDoubleHooked(creature) &&
-            pendingDoubleHook?.let { now - it in 0..DOUBLE_HOOK_WINDOW_MS } == true
+            (hook || pendingDoubleHook?.let { now - it in 0..DOUBLE_HOOK_WINDOW_MS } == true)
         clear()
         return FishingCatch(creature, if (doubled) 2 else 1, FishingParsers.isRare(creature), now)
     }

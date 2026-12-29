@@ -72,7 +72,7 @@ internal object DianaLogic {
     private const val CLEARED = "Poof! You have cleared your griffin burrows!"
     private val sphinxOption = Regex("""([ABC])\) (.+)""")
     private val sharedCoords = Regex(
-        """(?:Party > )?(?:\[[^\]]+] |[^\w\s\[] )*(\w{1,16}): x: (-?\d+),? y: (-?\d+),? z: (-?\d+)\s*\|?\s*(.*)""",
+        """(?:Party > )?(?:\[[^\]]+] |[^\w\s\[] )*(\w{1,16}): (?:\[SBO\] )?x: (-?\d+),? y: (-?\d+),? z: (-?\d+)\s*\|?\s*(.*)""",
     )
     private val inquisitorCoords = Regex(
         """(?:Party > )?(?:\[[^\]]+] |[^\w\s\[] )*(\w{1,16}): A MINOS INQUISITOR has spawned near \[.*] at Coords (-?\d+) (-?\d+) (-?\d+)""",

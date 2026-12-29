@@ -14,7 +14,8 @@ internal object MiningParsers {
     private const val ITEM_BAR_WIDTH = 13
     private val fuel = Regex("""Fuel: ([\d,.]+[kKmM]?)/([\d,.]+[kKmM]?)""")
     private val selected = Regex("""You selected (.+?) as your Pickaxe Ability\. This ability will apply to all of your pickaxes!""")
-    private val remaining = Regex("""Your pickaxe ability is on cooldown for (.+?)\.""")
+    private val remaining = Regex("""Your Pickaxe ability is on cooldown for (.+?)\.(?: \(x\d+\))?""")
+    private val mineshaftSpawn = Regex("""WOW! You found a Glacite Mineshaft portal!(?: \(\d+\))?""")
     private val loreAbility = Regex("""(?:Pickaxe )?Ability: (.+?)(?:\s+(?:RIGHT|LEFT) CLICK)?""")
     private val loreCooldown = Regex("""Cooldown: (.+)""")
     private val loreActiveDuration = Regex("""\bfor\s+(\d+(?:\.\d+)?)\s*s(?:ec(?:ond)?s?)?\b""", RegexOption.IGNORE_CASE)
@@ -31,7 +32,7 @@ internal object MiningParsers {
     )
 
     fun isMineshaftSpawn(raw: String): Boolean =
-        cleanText(raw) == "WOW! You found a Glacite Mineshaft portal!"
+        mineshaftSpawn.matches(cleanText(raw))
 
     fun usedAbility(raw: String): String? = used.matchEntire(cleanText(raw))?.groupValues?.get(1)
     fun readyAbility(raw: String): String? = ready.matchEntire(cleanText(raw))?.groupValues?.get(1)

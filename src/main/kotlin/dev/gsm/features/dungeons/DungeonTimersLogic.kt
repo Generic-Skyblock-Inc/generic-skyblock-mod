@@ -22,12 +22,25 @@ internal enum class ClassAbility(val label: String, val cooldownSeconds: Int) {
 
 internal class ClassAbilityCooldowns {
     private val readyAt = mutableMapOf<ClassAbility, Long>()
+    private var sheepCooldownMs = DEFAULT_SHEEP_MS
 
     fun observe(raw: String, now: Long) {
         val line = stripFormatting(raw).trim()
-        used.matchEntire(line)?.let { match ->
-            val ability = ClassAbility.byLabel(match.groupValues[1]) ?: return
-            readyAt[ability] = now + ability.cooldownSeconds * 1000L
+        mageReduction.matchEntire(line)?.let { match ->
+            val reduction = match.groupValues[1].toInt()
+            sheepCooldownMs = ClassAbility.GUIDED_SHEEP.cooldownSeconds * 1000L * (100 - reduction) / 100
+            return
+        }
+        val effect = when {
+            sheepHit.matches(line) -> ClassAbility.GUIDED_SHEEP
+            wishHeal.matches(line) -> ClassAbility.WISH
+            else -> null
+        }
+        if (effect != null && readyAt.getOrDefault(effect, 0L) > now) return
+        val ability = effect ?: used.matchEntire(line)?.let { ClassAbility.byLabel(it.groupValues[1]) }
+        if (ability != null) {
+            val duration = if (ability == ClassAbility.GUIDED_SHEEP) sheepCooldownMs else ability.cooldownSeconds * 1000L
+            readyAt[ability] = now + duration
             return
         }
         val ready = (available.matchEntire(line) ?: readyToUse.matchEntire(line))?.groupValues?.get(1) ?: return
@@ -37,11 +50,20 @@ internal class ClassAbilityCooldowns {
     fun active(now: Long): List<Pair<ClassAbility, Long>> =
         readyAt.entries.filter { it.value > now }.sortedBy { it.value }.map { it.key to it.value - now }
 
-    fun clear() = readyAt.clear()
+    fun clear() {
+        readyAt.clear()
+        sheepCooldownMs = DEFAULT_SHEEP_MS
+    }
 
     private companion object {
+        const val DEFAULT_SHEEP_MS = 10_000L
+        val mageReduction = Regex("""\[Mage] Cooldown Reduction \d+% -> (\d{1,2})%""")
+        val sheepHit = Regex("""Your Guided Sheep hit \d+ enem(?:y|ies) for [\d,.]+ damage\.""")
+        val wishHeal = Regex(
+            """Your Wish healed (?:you for [\d,.]+ health and granted you an absorption shield with [\d,.]+ health|your entire team for [\d,.]+ health and shielded them for [\d,.]+)!""",
+        )
         val used = Regex("""Used (.+)!""")
-        val available = Regex("""(.+) is now available!""")
+        val available = Regex("""(?:Your \w+ ULTIMATE )?(.+) is now available!""")
         val readyToUse = Regex("""(.+) is ready to use! Press DROP to activate it!""")
     }
 }

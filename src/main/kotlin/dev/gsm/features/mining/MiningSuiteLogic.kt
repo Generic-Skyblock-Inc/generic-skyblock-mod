@@ -231,7 +231,7 @@ internal object MiningSuiteLogic {
         }
 
         fun updateChat(raw: String, now: Long) {
-            if (cleanText(raw) != "You have successfully picked the lock on this chest!") return
+            if (!PowderChestsLogic.isChestPicked(raw)) return
             if (runningSince == null) runningSince = now
             chestsOpened++
             recordActivity(now)

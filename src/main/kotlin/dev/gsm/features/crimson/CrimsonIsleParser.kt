@@ -26,7 +26,7 @@ internal class CrimsonIsleParser {
 
     sealed interface ChatNotice {
         data object Vanquisher : ChatNotice
-        data class TrophyCatch(val name: String, val tier: Tier, val isNew: Boolean) : ChatNotice
+        data class TrophyCatch(val name: String, val tier: Tier, val isNew: Boolean, val isFrog: Boolean = false) : ChatNotice
         data class BossUpdate(val boss: Boss, val phase: BossPhase) : ChatNotice
     }
 
@@ -50,24 +50,29 @@ internal class CrimsonIsleParser {
 
     fun catches(tier: Tier): Int = tierCounts[tier] ?: 0
 
-    fun observeChat(raw: String, nowMs: Long): ChatNotice? {
-        val line = stripFormatting(raw).trim()
-        if (line == "A Vanquisher is spawning nearby!") return ChatNotice.Vanquisher
-        trophyFish.matchEntire(line)?.let { match ->
-            val (rawName, tierName, firstCatch) = match.destructured
-            val name = whitespace.replace(rawName.trim(), " ")
-            val tier = Tier.valueOf(tierName.uppercase())
-            val catch = ChatNotice.TrophyCatch(name, tier, firstCatch.isNotEmpty())
-            tierCounts[tier] = catches(tier) + 1
-            fishNames.putIfAbsent(name.lowercase(), name)
+    fun observeTrophyCatch(line: String, track: Boolean): ChatNotice.TrophyCatch? {
+        val (kind, rawName, tierName, firstCatch) = trophyCatch.matchEntire(line)?.destructured ?: return null
+        val name = whitespace.replace(rawName.trim(), " ")
+        val tier = Tier.valueOf(tierName.uppercase())
+        val catch = ChatNotice.TrophyCatch(name, tier, firstCatch.isNotEmpty(), kind.equals("FROG", ignoreCase = true))
+        if (!track) return catch
+        tierCounts[tier] = catches(tier) + 1
+        fishNames.putIfAbsent(name.lowercase(), name)
+        if (!catch.isFrog) {
             catchesSinceGoldenFishOrDiamond = if (tier == Tier.DIAMOND || name.equals("Golden Fish", ignoreCase = true)) {
                 0
             } else {
                 catchesSinceGoldenFishOrDiamond + 1
             }
-            lastCatch = catch
-            return catch
         }
+        lastCatch = catch
+        return catch
+    }
+
+    fun observeChat(raw: String, nowMs: Long): ChatNotice? {
+        val line = stripFormatting(raw).trim()
+        if (line == "A Vanquisher is spawning nearby!") return ChatNotice.Vanquisher
+        observeTrophyCatch(line, track = true)?.let { return it }
 
         val (bossName, action) = bossMessage.matchEntire(line)?.destructured ?: return null
         val boss = Boss.entries.first { it.label.equals(bossName, ignoreCase = true) }
@@ -183,8 +188,8 @@ internal class CrimsonIsleParser {
 
     private companion object {
         val whitespace = Regex("\\s+")
-        val trophyFish = Regex(
-            """(?:\uE02A\s*)?TROPHY FISH!\s+You caught\s+(?:an?\s+)?+([\p{L}\p{N}][\p{L}\p{N} '’_-]*?)\s+(BRONZE|SILVER|GOLD|DIAMOND)\s*[.!]?(?:\s*\((NEW!|FIRST TIME)\)[.!]?)?""",
+        val trophyCatch = Regex(
+            """(?:[\uE02A♔]\s*)?TROPHY (FISH|FROG)!\s+You caught\s+(?:an?\s+)?+([\p{L}\p{N}][\p{L}\p{N} '’_-]*?)\s+(BRONZE|SILVER|GOLD|DIAMOND)\s*[.!]?(?:\s*\((?:(NEW!|FIRST TIME)|x\d+)\)[.!]?)?""",
             RegexOption.IGNORE_CASE,
         )
         val bossNames = Boss.entries.joinToString("|") { Regex.escape(it.label) }

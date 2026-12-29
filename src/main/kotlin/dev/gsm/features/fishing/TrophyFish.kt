@@ -30,7 +30,7 @@ import dev.gsm.ui.popup.PopupManager
 import dev.gsm.ui.skija.settingOptionLabel
 import dev.gsm.util.ClientFeedback
 import dev.gsm.util.formatInteger
-import dev.gsm.util.nowMs
+import dev.gsm.util.stripFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.network.chat.Component
@@ -80,7 +80,7 @@ internal object TrophyFish : Feature(
     private val sessionHud = group("Session") {
         hud("trophy_hud", "Trophy Fish Session", HudBounds(x = 8f, y = 148f), listOf(
             "Session total: 9", "Diamond: 1   Gold: 1", "Silver: 3   Bronze: 4",
-            "Last catch: Blobfish (Diamond)", "Unique fish: 5", "Since Golden Fish / Diamond: 0",
+            "Last catch: Blobfish (Diamond)", "Unique species: 5", "Since Golden Fish / Diamond: 0",
         ), toggle = sessionTracker)
     }
     private val hideEmptySession = group("Session") { toggle("hide_empty_trophy_hud", "Hide When Empty", true) { sessionTracker.value } }
@@ -99,7 +99,7 @@ internal object TrophyFish : Feature(
     private val store by lazy { TrophyFishStore(GsmPaths.default.run { resolveFile(trophyFishFile) }) }
     private val profiles = StorageProfileSelector()
     private val counts = TrophyFishCounts()
-    private val recentCatches = ArrayDeque<TrophyCatch>()
+    private val recentCatches = ArrayDeque<ChatNotice.TrophyCatch>()
     private val sackCounts = mutableMapOf<TrophyFishType, Map<TrophyRarity, Int>>()
     private var stored: MutableMap<String, Map<String, Map<String, Int>>>? = null
     private var loadFailed = false
@@ -127,11 +127,7 @@ internal object TrophyFish : Feature(
         listen<ChatMessageEvent>(GsmMod.events) { event ->
             if (event.actionbar) return@listen
             val alerted = TrophyFishLogic.catch(event.plain)?.let(::caught) == true
-            val island = GsmMod.skyBlock.island
-            TrophyFishLogic.discovery(event.plain, island)?.let(::onDiscovery)
-            if (island == SkyBlockIsland.LOTUS_ATOLL && TrophyFishLogic.isTrophyFrogMessage(event.plain)) {
-                PopupManager.toast("trophy frog", "lotus atoll bonus active", HudText.GOOD, tag = "trophy_frog")
-            }
+            TrophyFishLogic.discovery(event.plain, GsmMod.skyBlock.island)?.let(::onDiscovery)
             sessionChat(event, alerted)
         }
         listen<ClientTickEvent>(GsmMod.events) {
@@ -154,7 +150,7 @@ internal object TrophyFish : Feature(
         val trophyIslands = setOf(SkyBlockIsland.CRIMSON_ISLE, SkyBlockIsland.LOTUS_ATOLL)
         HudManager.registerCustomHud(this, display, islands = trophyIslands, renderer = ::hud)
         HudManager.registerLineHud(
-            this, sessionHud, "Trophy Fish", islands = trophyIslands,
+            this, sessionHud, "Trophy catches", islands = trophyIslands,
             preview = ::sessionPreviewLines, lines = ::sessionLines,
         )
         HudManager.registerLineHud(
@@ -173,9 +169,15 @@ internal object TrophyFish : Feature(
         GsmMod.skyBlock.island == SkyBlockIsland.CRIMSON_ISLE || GsmMod.skyBlock.island == SkyBlockIsland.LOTUS_ATOLL
 
     private fun sessionChat(event: ChatMessageEvent, alreadyAlerted: Boolean) {
-        if (!sessionTracker.value || !onTrophyIsland()) return
-        val notice = session.observeChat(event.plain, nowMs()) as? ChatNotice.TrophyCatch ?: return
-        if (!alreadyAlerted && sessionAlerts.value && (notice.tier == Tier.GOLD || notice.tier == Tier.DIAMOND)) {
+        if (!onTrophyIsland()) return
+        val notice = session.observeTrophyCatch(stripFormatting(event.plain).trim(), sessionTracker.value) ?: return
+        if (sessionTracker.value) {
+            recentCatches.addFirst(notice)
+            while (recentCatches.size > 5) recentCatches.removeLast()
+        }
+        if (alreadyAlerted) return
+        if (notice.isFrog && rarityAlert(notice.name, TrophyRarity.valueOf(notice.tier.name))) return
+        if (sessionTracker.value && sessionAlerts.value && (notice.tier == Tier.GOLD || notice.tier == Tier.DIAMOND)) {
             val tier = notice.tier.label.lowercase()
             val subtitle = if (notice.isNew) "$tier, first catch" else tier
             val color = if (notice.tier == Tier.DIAMOND) HudText.AQUA else GOLD_POPUP_COLOR
@@ -192,7 +194,7 @@ internal object TrophyFish : Feature(
             total, session::catches, session.lastCatch?.let { it.name to it.tier },
             session.uniqueFish.size, session.catchesSinceGoldenFishOrDiamond,
         ) + if (showRecentCatches.value && recentCatches.isNotEmpty()) {
-            listOf(HudText.line("Recent", recentCatches.joinToString(", ") { "${it.fish.displayName} (${it.rarity.label.take(1).uppercase()})" }, HudText.MUTED))
+            listOf(HudText.line("Recent", recentCatches.joinToString(", ") { "${it.name} (${it.tier.label.first()})" }, HudText.MUTED))
         } else emptyList()
     }
 
@@ -208,7 +210,7 @@ internal object TrophyFish : Feature(
         tierPairLine(Tier.DIAMOND, Tier.GOLD, catches),
         tierPairLine(Tier.SILVER, Tier.BRONZE, catches),
         lastCatchLine(lastCatch),
-        HudText.line("Unique fish", "$uniqueFish"),
+        HudText.line("Unique species", "$uniqueFish"),
         HudText.line("Since Golden Fish / Diamond", "$sinceGoldenOrDiamond"),
     )
 
@@ -246,23 +248,21 @@ internal object TrophyFish : Feature(
         }
     }
 
+    private fun rarityAlert(name: String, rarity: TrophyRarity): Boolean {
+        if (rarity.label !in rarityAlerts.value) return false
+        val color = if (rarity == TrophyRarity.DIAMOND) HudText.AQUA else GOLD_POPUP_COLOR
+        PopupManager.toast("${rarity.label} $name", accentColor = color, sound = SoundEvents.EXPERIENCE_ORB_PICKUP)
+        return true
+    }
+
     private fun caught(catch: TrophyCatch): Boolean {
-        recentCatches.addFirst(catch)
-        while (recentCatches.size > 5) recentCatches.removeLast()
         val name = "${catch.rarity.label} ${catch.fish.displayName}"
         val active = activeCounts()
         val amount = active?.record(catch)?.also { save() }
-        val alerted = when {
-            discoveryAlert.value && amount == 1 -> {
-                PopupManager.toast("New trophy fish", name, GOLD_POPUP_COLOR, sound = SoundEvents.PLAYER_LEVELUP)
-                true
-            }
-            catch.rarity.label in rarityAlerts.value -> {
-                PopupManager.toast(name, accentColor = if (catch.rarity == TrophyRarity.DIAMOND) HudText.AQUA else GOLD_POPUP_COLOR, sound = SoundEvents.EXPERIENCE_ORB_PICKUP)
-                true
-            }
-            else -> false
-        }
+        val alerted = if (discoveryAlert.value && amount == 1) {
+            PopupManager.toast("New trophy fish", name, GOLD_POPUP_COLOR, sound = SoundEvents.PLAYER_LEVELUP)
+            true
+        } else rarityAlert(catch.fish.displayName, catch.rarity)
         if (active != null && amount != null && compactChat.value) {
             val total = active.total(catch.fish)
             val message = if (amount == 1) "first $name" else "${TrophyFishLogic.ordinal(amount)} $name"
