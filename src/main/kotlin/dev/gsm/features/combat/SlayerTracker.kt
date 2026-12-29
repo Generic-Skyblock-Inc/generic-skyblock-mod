@@ -4,7 +4,7 @@ import dev.gsm.util.cleanText
 
 internal object SlayerParsers {
     enum class Phase { GRIND, BOSS, SLAIN }
-    enum class Message { STARTED, SLAIN, COCOONED, ENDED }
+    enum class Message { STARTED, SLAIN, COCOONED, COMPLETED, ENDED }
     data class Quest(val boss: String, val progress: String?, val phase: Phase)
 
     private val boss = Regex("""(?:Revenant Horror|Atoned Horror|Tarantula Broodfather|Conjoined Brood|Sven Packmaster|Packmaster Soul|Voidgloom Seraph|Inferno Demonlord|Riftstalker Bloodfiend|Bloodfiend)(?: (?:VI|IV|V|III|II|I))?""")
@@ -27,7 +27,8 @@ internal object SlayerParsers {
         "SLAYER QUEST STARTED!" -> Message.STARTED
         "NICE! SLAYER BOSS SLAIN!" -> Message.SLAIN
         "YOU COCOONED YOUR SLAYER BOSS" -> Message.COCOONED
-        "SLAYER QUEST COMPLETE!", "SLAYER QUEST FAILED!", "SLAYER QUEST CANCELLED!", "Your Slayer Quest has been cancelled!" -> Message.ENDED
+        "SLAYER QUEST COMPLETE!" -> Message.COMPLETED
+        "SLAYER QUEST FAILED!", "SLAYER QUEST CANCELLED!", "Your Slayer Quest has been cancelled!" -> Message.ENDED
         else -> null
     }
 }
@@ -97,12 +98,13 @@ internal class SlayerTracker {
                 status = Status.STARTED
                 questStartedAt = now
             }
-            SlayerParsers.Message.SLAIN -> if (status in setOf(Status.STARTED, Status.GRIND, Status.BOSS)) recordKill(now)
+            SlayerParsers.Message.SLAIN -> recordKillInQuest(now)
             SlayerParsers.Message.COCOONED -> if (status == Status.BOSS) recordKill(now, Status.COCOONED)
-            SlayerParsers.Message.ENDED -> {
-                clearQuest()
-                status = Status.ENDED
+            SlayerParsers.Message.COMPLETED -> {
+                recordKillInQuest(now)
+                endQuest()
             }
+            SlayerParsers.Message.ENDED -> endQuest()
         }
     }
 
@@ -111,6 +113,15 @@ internal class SlayerTracker {
         if (now - missing < 2_000) return
         if (bossCompleted) quest = null
         else if (status == Status.GRIND || status == Status.BOSS) clearQuest()
+    }
+
+    private fun recordKillInQuest(now: Long) {
+        if (status in setOf(Status.STARTED, Status.GRIND, Status.BOSS)) recordKill(now)
+    }
+
+    private fun endQuest() {
+        clearQuest()
+        status = Status.ENDED
     }
 
     private fun recordKill(now: Long, result: Status = Status.SLAIN) {

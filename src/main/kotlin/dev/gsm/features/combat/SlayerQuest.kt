@@ -87,7 +87,7 @@ internal class SlayerQuest(
         if (!GsmMod.skyBlock.inSkyBlock) return
         SlayerQuestLogic.levelProgress(plain)?.let { levels[it.family] = it }
         SlayerParsers.chat(plain)?.let { message ->
-            if (message == SlayerParsers.Message.STARTED || message == SlayerParsers.Message.ENDED) resetSpawnProgress()
+            if (message in QUEST_BOUNDARIES) resetSpawnProgress()
             trackKills { tracker.chat(message, nowMs()) }
         }
         callMaddox(plain)
@@ -346,6 +346,9 @@ internal class SlayerQuest(
     private companion object {
         const val QUEST_WARNING_COLOR = 0xFFFFFF55.toInt()
         const val REWARD_COLOR = 0xFF55FF55.toInt()
+        val QUEST_BOUNDARIES = setOf(
+            SlayerParsers.Message.STARTED, SlayerParsers.Message.COMPLETED, SlayerParsers.Message.ENDED,
+        )
         val TELEPORT_ITEMS = setOf("ASPECT_OF_THE_END", "ASPECT_OF_THE_VOID")
     }
 }

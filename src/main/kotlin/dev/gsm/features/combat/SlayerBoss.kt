@@ -6,7 +6,6 @@ import dev.gsm.features.combat.SlayerBossLogic.Attunement
 import dev.gsm.features.combat.SlayerBossLogic.Family
 import dev.gsm.features.combat.SlayerBossLogic.FightUpdate
 import dev.gsm.features.combat.SlayerBossLogic.NoticeStyle
-import dev.gsm.features.combat.SlayerBossLogic.RngMeter
 import dev.gsm.features.combat.SlayerFight.Highlight
 import dev.gsm.features.combat.SlayerFight.Shape
 import dev.gsm.ui.hud.HudLine
@@ -14,9 +13,9 @@ import dev.gsm.ui.hud.HudText
 import dev.gsm.ui.popup.PopupManager
 import dev.gsm.util.formatCoins
 import dev.gsm.util.formatDuration
-import dev.gsm.util.formatInteger
 import dev.gsm.util.formatSecondsTenths
 import dev.gsm.util.nowMs
+import net.minecraft.client.Minecraft
 import net.minecraft.sounds.SoundEvents
 import net.minecraft.util.ARGB
 import java.util.UUID
@@ -39,7 +38,7 @@ internal class SlayerBoss(
     private val bigBoyHighlight = Highlight(Shape.NAMETAG) { bigBoyColor.value.takeIf { enabled && highlightBigBoys() } }
 
     private var hitsShield: Int? = null
-    private val rngMeters = mutableMapOf<Family?, RngMeter>()
+    private val rngMeter = SlayerRngMeter()
     private val seenMinibosses = mutableSetOf<UUID>()
 
     override val scansWithoutBoss: Boolean get() = highlightMiniboss() || highlightBigBoys() || minibossAlert()
@@ -96,21 +95,14 @@ internal class SlayerBoss(
 
     override fun reset() {
         super.reset()
-        clearRngMeters()
+        disconnected()
     }
 
-    override fun chat(plain: String) {
-        val meter = SlayerBossLogic.rngMeter(plain) ?: return
-        val key = meter.family ?: SlayerFight.lastQuestFamily
-        val previous = rngMeters[key]
-        val xp = meter.storedXp ?: previous?.storedXp
-        val percent = meter.percent ?: previous?.percent?.takeIf { xp == previous.storedXp }
-        rngMeters[key] = RngMeter(key, xp, percent)
-    }
+    override fun chat(plain: String) = rngMeter.chat(plain)
 
-    fun clearRngMeters() {
-        rngMeters.clear()
-    }
+    fun tick(client: Minecraft) = rngMeter.tick(client)
+
+    fun disconnected() = rngMeter.forgetKills()
 
     fun hudLines(): List<HudLine> {
         if (!hudShown.value || !GsmMod.skyBlock.inSkyBlock) return emptyList()
@@ -129,12 +121,7 @@ internal class SlayerBoss(
             }
             val family = SlayerFight.questFamily ?: return@buildList
             SlayerFight.lastKillMs?.let { add(HudText.line("Last kill", formatSecondsTenths(it))) }
-            rngMeters[family]?.let { meter ->
-                val xp = meter.storedXp?.let(::storedXp)
-                val percent = meter.percent?.let { "${it.toBigDecimal().stripTrailingZeros().toPlainString()}%" }
-                val progress = if (xp != null && percent != null) "$xp ($percent)" else xp ?: percent
-                if (progress != null) add(rngMeterLine(progress))
-            }
+            addAll(rngMeter.hudLines(family))
         }
     }
 
@@ -144,10 +131,7 @@ internal class SlayerBoss(
         elapsedLine("00:17"),
         InfernoSlayer.attunementHudLine(Attunement.AURIC, InfernoSlayer.DaggerHint.HELD),
         HudText.line("Last kill", "14.2s"),
-        rngMeterLine(storedXp(12_500)),
-    )
-
-    private fun storedXp(xp: Long): String = "${formatInteger(xp)} Stored XP"
+    ) + rngMeter.lines(PREVIEW_METER)
 
     private fun bossLine(title: String): HudLine = HudText.line("Boss", title, SlayerQuestLogic.tierColor(title) ?: HudText.AQUA)
 
@@ -155,11 +139,11 @@ internal class SlayerBoss(
 
     private fun elapsedLine(elapsed: String): HudLine = HudText.line("Elapsed", elapsed, HudText.AQUA)
 
-    private fun rngMeterLine(progress: String): HudLine = HudText.line("RNG Meter", progress, RNG_METER_COLOR)
-
     private companion object {
         const val SLAIN_COLOR = 0xFFFFD166.toInt()
-        const val RNG_METER_COLOR = 0xFFFF55FF.toInt()
         const val HEALTH_COLOR = HudText.RED
+        val PREVIEW_METER = SlayerRngMeterLogic.Meter(
+            storedXp = 12_500, xpPerBoss = 550, goal = SlayerRngMeterLogic.Goal("Judgement Core", "JUDGEMENT_CORE", 666_666),
+        )
     }
 }

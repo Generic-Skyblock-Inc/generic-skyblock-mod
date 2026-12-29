@@ -3,10 +3,12 @@ package dev.gsm.features.combat
 import dev.gsm.util.SkyBlockNumbers
 import dev.gsm.util.cleanText
 import dev.gsm.util.formatSecondsTenths
+import kotlinx.serialization.Serializable
 import java.util.Base64
 import kotlin.math.roundToLong
 
 internal object SlayerBossLogic {
+    @Serializable
     enum class Family(val rngName: String) {
         REVENANT("Zombie"), TARANTULA("Spider"), SVEN("Wolf"),
         VOIDGLOOM("Enderman"), INFERNO("Blaze"), BLOODFIEND("Vampire"),
@@ -348,9 +350,14 @@ internal object SlayerBossLogic {
                 null
             }
             SlayerParsers.Message.SLAIN -> slay(nowMs)
-            SlayerParsers.Message.COCOONED, SlayerParsers.Message.ENDED -> {
-                clearQuest()
-                awaitingNextQuest = true
+            SlayerParsers.Message.COMPLETED -> slay(nowMs).also { endQuest() }
+            SlayerParsers.Message.COCOONED -> {
+                slay(nowMs)
+                endQuest()
+                null
+            }
+            SlayerParsers.Message.ENDED -> {
+                endQuest()
                 null
             }
             null -> {
@@ -372,6 +379,11 @@ internal object SlayerBossLogic {
             spawnedAtMs = null
             sidebarMissingAtMs = null
             awaitingNextQuest = false
+        }
+
+        private fun endQuest() {
+            clearQuest()
+            awaitingNextQuest = true
         }
 
         private fun spawn(nowMs: Long): FightUpdate.Spawned? {

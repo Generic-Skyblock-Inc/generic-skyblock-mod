@@ -1,5 +1,6 @@
 package dev.gsm.features.hud
 
+import dev.gsm.features.combat.SlayerBossLogic.Family
 import dev.gsm.util.JsonFiles
 import dev.gsm.util.stripFormatting
 import kotlinx.serialization.Serializable
@@ -27,24 +28,28 @@ internal data class DyeDefinition(
     val source: String,
     val activity: DyeActivity,
     val usesMagicFind: Boolean = true,
+    val tierDenominators: List<Double> = emptyList(),
 )
 
 internal object DyeCatalog {
+    private val BOSS_TIERS = listOf(2_500_000.0, 1_000_000.0, 500_000.0, 250_000.0, 100_000.0)
+    private val BLOODFIEND_TIERS = listOf(25_000.0, 20_000.0, 15_000.0, 10_000.0, 5_000.0)
+
     val entries: List<DyeDefinition> = listOf(
         DyeDefinition("aquamarine", "Aquamarine Dye", 10_000_000.0, 0xFF7FFFD4.toInt(), "water sea creatures", DyeActivity.FISHING),
         DyeDefinition("iceberg", "Iceberg Dye", 5_000_000.0, 0xFF71A6D2.toInt(), "winter sea creatures", DyeActivity.FISHING),
         DyeDefinition("carmine", "Carmine Dye", 5_000_000.0, 0xFF960018.toInt(), "lava sea creatures", DyeActivity.FISHING),
         DyeDefinition("nadeshiko", "Nadeshiko Dye", 8_000_000.0, 0xFFF6ADC6.toInt(), "trophy fishing", DyeActivity.FISHING, usesMagicFind = false),
         DyeDefinition("bone", "Bone Dye", 3_000_000.0, 0xFFE3DAC9.toInt(), "skeleton mobs", DyeActivity.COMBAT),
-        DyeDefinition("celeste", "Celeste Dye", 5_000_000.0, 0xFFB2FFFF.toInt(), "wolves", DyeActivity.COMBAT),
+        DyeDefinition("celeste", "Celeste Dye", 250_000.0, 0xFFB2FFFF.toInt(), "sven packmaster", DyeActivity.SLAYER, tierDenominators = BOSS_TIERS),
         DyeDefinition("cyclamen", "Cyclamen Dye", 1_000_000.0, 0xFFF56FA1.toInt(), "mushroom cows", DyeActivity.COMBAT),
-        DyeDefinition("flame", "Flame Dye", 1_000_000.0, 0xFFE25822.toInt(), "blazes", DyeActivity.COMBAT),
+        DyeDefinition("flame", "Flame Dye", 250_000.0, 0xFFE25822.toInt(), "inferno demonlord", DyeActivity.SLAYER, tierDenominators = BOSS_TIERS),
         DyeDefinition("midnight", "Midnight Dye", 500_000.0, 0xFF191970.toInt(), "spooky mobs", DyeActivity.EVENT),
         DyeDefinition("pearlescent", "Pearlescent Dye", 1_000_000.0, 0xFF115555.toInt(), "endermen and zealots", DyeActivity.COMBAT),
-        DyeDefinition("matcha", "Matcha Dye", 1_000_000.0, 0xFF74A12E.toInt(), "revenant horror", DyeActivity.SLAYER),
-        DyeDefinition("brick_red", "Brick Red Dye", 1_000_000.0, 0xFFCB4154.toInt(), "tarantula broodfather", DyeActivity.SLAYER),
-        DyeDefinition("byzantium", "Byzantium Dye", 1_000_000.0, 0xFF702963.toInt(), "voidgloom seraph", DyeActivity.SLAYER),
-        DyeDefinition("sangria", "Sangria Dye", 500_000.0, 0xFF92000A.toInt(), "riftstalker bloodfiend", DyeActivity.SLAYER),
+        DyeDefinition("matcha", "Matcha Dye", 250_000.0, 0xFF74A12E.toInt(), "revenant horror", DyeActivity.SLAYER, tierDenominators = BOSS_TIERS),
+        DyeDefinition("brick_red", "Brick Red Dye", 250_000.0, 0xFFCB4154.toInt(), "tarantula broodfather", DyeActivity.SLAYER, tierDenominators = BOSS_TIERS),
+        DyeDefinition("byzantium", "Byzantium Dye", 250_000.0, 0xFF702963.toInt(), "voidgloom seraph", DyeActivity.SLAYER, tierDenominators = BOSS_TIERS),
+        DyeDefinition("sangria", "Sangria Dye", 10_000.0, 0xFF92000A.toInt(), "riftstalker bloodfiend", DyeActivity.SLAYER, tierDenominators = BLOODFIEND_TIERS),
         DyeDefinition("livid", "Livid Dye", 2_500.0, 0xFFCEB7AA.toInt(), "f5 and m5 chests", DyeActivity.DUNGEONS, usesMagicFind = false),
         DyeDefinition("necron", "Necron Dye", 2_500.0, 0xFFE7413C.toInt(), "f7 and m7 chests", DyeActivity.DUNGEONS, usesMagicFind = false),
         DyeDefinition("secret", "Secret Dye", 10_000_000.0, 0xFF7D7D7D.toInt(), "dungeon secrets", DyeActivity.DUNGEONS, usesMagicFind = false),
@@ -60,6 +65,11 @@ internal object DyeCatalog {
         DyeDefinition("nyanza", "Nyanza Dye", 250_000.0, 0xFFE9FFDB.toInt(), "commissions", DyeActivity.MINING, usesMagicFind = false),
         DyeDefinition("oasis", "Oasis Dye", 1_000_000.0, 0xFF3BB9FF.toInt(), "oasis fishing", DyeActivity.FISHING),
         DyeDefinition("periwinkle", "Periwinkle Dye", 1_000_000.0, 0xFFCCCCFF.toInt(), "runic mobs", DyeActivity.COMBAT),
+    )
+
+    val slayerDyes: Map<Family, String> = mapOf(
+        Family.REVENANT to "matcha", Family.TARANTULA to "brick_red", Family.SVEN to "celeste",
+        Family.VOIDGLOOM to "byzantium", Family.INFERNO to "flame", Family.BLOODFIEND to "sangria",
     )
 
     val byId: Map<String, DyeDefinition> = entries.associateBy(DyeDefinition::id)
@@ -80,17 +90,25 @@ internal object DyeCatalog {
         magicFind: Double,
         vincent2x: Boolean = false,
         overbloom: Boolean = false,
+        tier: Int? = null,
     ): Double {
         val mfFactor = if (dye.usesMagicFind) 1.0 + (magicFind.coerceAtLeast(0.0) / 100.0) else 1.0
         val vincentFactor = if (vincent2x) 2.0 else 1.0
         val overbloomFactor = if (overbloom) 1.5 else 1.0
-        return (dye.baseDenominator / (mfFactor * vincentFactor * overbloomFactor)).coerceAtLeast(1.0)
+        val denominator = tier?.let { dye.tierDenominators.getOrNull(it - 1) } ?: dye.baseDenominator
+        return (denominator / (mfFactor * vincentFactor * overbloomFactor)).coerceAtLeast(1.0)
     }
 
     fun cumulativeChance(rolls: Long, effectiveDenominator: Double): Double {
         if (rolls <= 0L || effectiveDenominator <= 0.0) return 0.0
         if (effectiveDenominator <= 1.0) return 1.0
         return (-expm1(rolls.toDouble() * ln1p(-1.0 / effectiveDenominator))).coerceIn(0.0, 1.0)
+    }
+
+    fun chance(progress: DyeProgress, denominator: (Int?) -> Double): Double {
+        val untiered = progress.rolls - progress.tierRolls.values.sum()
+        val groups = progress.tierRolls.map { (tier, rolls) -> cumulativeChance(rolls, denominator(tier)) }
+        return groups.fold(cumulativeChance(untiered, denominator(null))) { total, chance -> total + chance - total * chance }
     }
 
     fun formatDenominator(denom: Double): String = when {
@@ -112,7 +130,7 @@ internal object DyeDropParser {
     private val tabMagicFind = Regex("""Magic Find:\s*(?:✯\s*)?(\d+(?:\.\d+)?)""", RegexOption.IGNORE_CASE)
     private val commissionComplete = Regex("""Commission Complete!$""", RegexOption.IGNORE_CASE)
     private val visitorOffer = Regex("""^OFFER ACCEPTED with """, RegexOption.IGNORE_CASE)
-    private val slayerComplete = Regex("""^NICE! SLAYER BOSS SLAIN!$""", RegexOption.IGNORE_CASE)
+    private val slayerComplete = Regex("""^SLAYER QUEST COMPLETE!$""", RegexOption.IGNORE_CASE)
     private val corpseLooted = Regex("""^(?:LAPIS|UMBER|TUNGSTEN|VANGUARD) CORPSE LOOT!$""", RegexOption.IGNORE_CASE)
     private val winterGift = Regex("""^(?:SWEET|COMMON|UNCOMMON|RARE|SANTA TIER)!\s+.*Gift""", RegexOption.IGNORE_CASE)
     private val hoppityEgg = Regex("""^HOPPITY'S HUNT You found """, RegexOption.IGNORE_CASE)
@@ -144,14 +162,14 @@ internal object DyeDropParser {
             corpseLooted.containsMatchIn(clean) -> listOf("frostbitten")
             winterGift.containsMatchIn(clean) -> listOf("holly")
             hoppityEgg.containsMatchIn(clean) -> listOf("chocolate")
-            slayerComplete.containsMatchIn(clean) -> listOf("matcha", "brick_red", "byzantium", "sangria")
+            slayerComplete.containsMatchIn(clean) -> DyeCatalog.slayerDyes.values.toList()
             else -> emptyList()
         }
     }
 }
 
 @Serializable
-internal data class DyeProgress(val rolls: Long = 0L, val drops: Int = 0)
+internal data class DyeProgress(val rolls: Long = 0L, val drops: Int = 0, val tierRolls: Map<Int, Long> = emptyMap())
 
 @Serializable
 internal data class DyeState(
@@ -179,17 +197,20 @@ internal class DyeStore(private val path: Path) {
 
     fun progress(id: String): DyeProgress = state.progress[id] ?: DyeProgress()
 
-    fun addRolls(id: String, delta: Long) {
-        if (delta <= 0L || id !in DyeCatalog.byId) return
+    fun addRolls(id: String, delta: Long, tier: Int? = null) {
+        val dye = DyeCatalog.byId[id] ?: return
+        if (delta <= 0L) return
         val current = progress(id)
-        val updated = state.progress + (id to current.copy(rolls = current.rolls + delta))
+        val tierRolls = if (tier == null || tier !in 1..dye.tierDenominators.size) current.tierRolls
+        else current.tierRolls + (tier to (current.tierRolls[tier] ?: 0L) + delta)
+        val updated = state.progress + (id to current.copy(rolls = current.rolls + delta, tierRolls = tierRolls))
         state = state.copy(progress = updated)
     }
 
     fun recordDrop(id: String) {
         if (id !in DyeCatalog.byId) return
         val current = progress(id)
-        val updated = state.progress + (id to current.copy(rolls = 0L, drops = current.drops + 1))
+        val updated = state.progress + (id to DyeProgress(drops = current.drops + 1))
         state = state.copy(progress = updated)
     }
 

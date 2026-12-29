@@ -16,8 +16,8 @@ import dev.gsm.core.feature.Category
 import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockIsland
-import dev.gsm.features.combat.SlayerBossLogic
 import dev.gsm.features.combat.SlayerFight
+import dev.gsm.features.combat.SlayerQuestLogic
 import dev.gsm.features.fishing.FishingCatch
 import dev.gsm.features.fishing.TrophyFishLogic
 import dev.gsm.ui.hud.HudItems
@@ -46,6 +46,8 @@ import java.util.Locale
 internal object DyeTracker : Feature(
     "dye_tracker", "Dye Tracker", "dye rolls, effective odds and cumulative chance", Category.HUD,
 ) {
+    private const val DEFAULT_TIER = 4
+
     private val showHud = toggle("show_hud", "Dye Tracker HUD", true)
     private val display = hud("hud", "Dye Tracker HUD", HudBounds(x = 8f, y = 240f), listOf(
         "Aquamarine Dye", "Rolls: 1,240", "Odds: 1 / 2.86M", "Chance: 0.04%",
@@ -91,8 +93,8 @@ internal object DyeTracker : Feature(
             }
             val rollDyes = DyeDropParser.chatRollDyes(plain)
             if (rollDyes.isNotEmpty()) {
-                val target = if (rollDyes.size == 1) rollDyes.first() else resolveSlayerDye(rollDyes)
-                if (target != null) recordRoll(target, 1L)
+                if (rollDyes.size == 1) recordRoll(rollDyes.first(), 1L)
+                else resolveSlayerDye(rollDyes)?.let { recordRoll(it, 1L, questTier(it)) }
             }
         }
         HudManager.registerLineHud(this, display, preview = ::previewLines, lines = ::hudLines)
@@ -132,23 +134,32 @@ internal object DyeTracker : Feature(
         recordRoll(id, count)
     }
 
-    private fun resolveSlayerDye(candidates: List<String>): String? {
-        val family = SlayerFight.lastQuestFamily
-        if (family != null) {
-            return when (family) {
-                SlayerBossLogic.Family.REVENANT -> "matcha"
-                SlayerBossLogic.Family.TARANTULA -> "brick_red"
-                SlayerBossLogic.Family.VOIDGLOOM -> "byzantium"
-                SlayerBossLogic.Family.BLOODFIEND -> "sangria"
-                else -> null
-            }
-        }
-        return candidates.firstOrNull { it == store.state.pinnedId }
+    private fun resolveSlayerDye(candidates: List<String>): String? =
+        SlayerFight.lastQuestFamily?.let(DyeCatalog.slayerDyes::get) ?: candidates.firstOrNull { it == store.state.pinnedId }
+
+    private fun questTier(dyeId: String): Int? = SlayerFight.lastQuest
+        ?.takeIf { DyeCatalog.slayerDyes[it.mob.family] == dyeId }?.let { SlayerQuestLogic.tier(it.title) }
+
+    private fun shownTier(dye: DyeDefinition): Int? {
+        if (dye.tierDenominators.isEmpty()) return null
+        return questTier(dye.id) ?: store.progress(dye.id).tierRolls.maxByOrNull { it.value }?.key ?: DEFAULT_TIER
     }
 
-    private fun recordRoll(id: String, count: Long) {
+    private fun denominator(dye: DyeDefinition, tier: Int?): Double =
+        DyeCatalog.effectiveDenominator(dye, currentMagicFind(), vincent2x.value, overbloom.value, tier)
+
+    internal fun chance(dye: DyeDefinition): Double =
+        DyeCatalog.chance(store.progress(dye.id)) { tier -> denominator(dye, tier) } * 100.0
+
+    internal fun oddsText(dye: DyeDefinition, separator: String): String {
+        val tier = shownTier(dye)
+        val odds = "1$separator${DyeCatalog.formatDenominator(denominator(dye, tier))}"
+        return if (tier == null) odds else "$odds (T$tier)"
+    }
+
+    private fun recordRoll(id: String, count: Long, tier: Int? = null) {
         if (count <= 0L) return
-        store.addRolls(id, count)
+        store.addRolls(id, count, tier)
         store.save()
     }
 
@@ -156,12 +167,11 @@ internal object DyeTracker : Feature(
         if (!GsmMod.skyBlock.inSkyBlock) return emptyList()
         val dye = pinnedDye()
         val prog = store.progress(dye.id)
-        val eff = DyeCatalog.effectiveDenominator(dye, currentMagicFind(), vincent2x.value, overbloom.value)
-        val chance = DyeCatalog.cumulativeChance(prog.rolls, eff) * 100.0
+        val chance = chance(dye)
         return buildList {
             add(HudLine(listOf(HudSpan(dye.displayName, dye.color)), HudItems.icon(HudItems.idOf(dye.displayName))))
             add(HudText.line("Rolls", formatInteger(prog.rolls), HudText.VALUE))
-            add(HudText.line("Odds", "1 / ${DyeCatalog.formatDenominator(eff)}", HudText.AQUA))
+            add(HudText.line("Odds", oddsText(dye, " / "), HudText.AQUA))
             add(HudText.line("Chance", "${"%.2f".format(Locale.US, chance)}%", if (chance >= 50.0) HudText.GOOD else HudText.COINS))
             if (prog.drops > 0) add(HudText.line("Drops", prog.drops.toString(), HudText.GOOD))
         }
@@ -260,14 +270,13 @@ internal class DyeOverviewScreen(parent: Screen?) : ThemedListScreen("Dye Odds",
             graphics.roundedFill(margin + 5, y + 6, margin + 15, y + ROW_HEIGHT - 6, dye.color, RoundedBoxes.CONTROL_RADIUS)
 
             val rolls = DyeTracker.progress(dye.id).rolls
-            val odds = DyeCatalog.effectiveDenominator(dye, mf, v2, ob)
-            val chance = DyeCatalog.cumulativeChance(rolls, odds) * 100.0
+            val chance = DyeTracker.chance(dye)
             val textWidth = (rollsX - ROLLS_WIDTH - margin - 24).coerceAtLeast(0)
             graphics.text(font, font.plainSubstrByWidth(dye.displayName, textWidth), margin + 22, y + 2, UiTheme.readable(dye.color), false)
             val detail = if (pinned) "Pinned, ${dye.source}" else dye.source
             graphics.text(font, font.plainSubstrByWidth(detail, textWidth), margin + 22, y + 11, UiTheme.muted, false)
             textRight(graphics, "${formatInteger(rolls)} rolls", rollsX, y + 6, UiTheme.secondary)
-            textRight(graphics, "1/${DyeCatalog.formatDenominator(odds)}", oddsX, y + 6, UiTheme.secondary)
+            textRight(graphics, DyeTracker.oddsText(dye, "/"), oddsX, y + 6, UiTheme.secondary)
             textRight(graphics, "${"%.2f".format(Locale.US, chance)}%", chanceX, y + 6, UiTheme.text)
         }
         if (rows.isEmpty()) graphics.centeredText(font, "no matches", width / 2, height / 2, UiTheme.muted)
@@ -301,7 +310,7 @@ internal class DyeOverviewScreen(parent: Screen?) : ThemedListScreen("Dye Odds",
     private companion object {
         const val ROW_HEIGHT = 22
         const val ROLLS_WIDTH = 75
-        const val ODDS_WIDTH = 60
+        const val ODDS_WIDTH = 75
         const val CHANCE_WIDTH = 50
     }
 }

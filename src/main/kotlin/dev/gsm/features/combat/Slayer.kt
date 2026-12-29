@@ -55,7 +55,7 @@ internal object Slayer : Feature(
     private val bossHud = group(BOSS) {
         hud("boss_hud", "Slayer Boss", HudBounds(x = -8f, y = 56f, anchor = HudAnchor.TOP_RIGHT),
             listOf("Boss: Voidgloom Seraph IV", "Hits shield: 30", "Elapsed: 00:17", "Attunement: Auric, Firedust ✔",
-                "Last kill: 14.2s", "RNG Meter: 12,500 Stored XP"), toggle = showBossHud)
+                "Last kill: 14.2s", "RNG Meter: 12,500/666.7K (1.9%)", "Judgement Core: 1,191 bosses"), toggle = showBossHud)
     }
     private val alerts = group(BOSS) {
         multiSelect("alerts", "Alerts", Alert.entries.map(Alert::label), Alert.entries.mapTo(mutableSetOf(), Alert::label))
@@ -203,6 +203,7 @@ internal object Slayer : Feature(
         listen<ScoreboardUpdateEvent>(GsmMod.events) { event -> quest.scoreboard(event.lines) }
         listen<ClientTickEvent>(GsmMod.events) { event ->
             quest.tick(event.client)
+            if (GsmMod.skyBlock.inSkyBlock) boss.tick(event.client)
             if (voidgloom.fightsHere) voidgloom.scanLazer(event.client)
         }
         listen<ChatMessageEvent>(GsmMod.events) { event ->
@@ -215,7 +216,7 @@ internal object Slayer : Feature(
         listen<WorldRenderEvent>(GsmMod.events) { event -> if (voidgloom.fightsHere) voidgloom.render(event) }
         GsmMod.events.subscribe<WorldChangeEvent> { quest.worldChanged() }
         GsmMod.events.subscribe<ServerDisconnectEvent> {
-            boss.clearRngMeters()
+            boss.disconnected()
             quest.clearSession()
         }
         HudManager.registerLineHud(this, bossHud, preview = boss::previewLines, lines = boss::hudLines)

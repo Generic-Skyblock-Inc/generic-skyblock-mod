@@ -120,7 +120,7 @@ internal object SlayerFight {
     private val fighters = CopyOnWriteArrayList<SlayerFightPart>()
     private var following = false
     private var fight = SlayerBossLogic.Fight()
-    private var recentQuestFamily: Family? = null
+    private var recentQuest: Nametag? = null
     private var entityScanDelay = 0
     private var classifiedFamily: Family? = null
     private val tagCache = mutableMapOf<ArmorStand, Tag>()
@@ -133,7 +133,8 @@ internal object SlayerFight {
 
     val quest: Nametag? get() = fight.quest
     val questFamily: Family? get() = fight.quest?.mob?.family
-    val lastQuestFamily: Family? get() = questFamily ?: recentQuestFamily
+    val lastQuest: Nametag? get() = quest ?: recentQuest
+    val lastQuestFamily: Family? get() = lastQuest?.mob?.family
     val spawnedAtMs: Long? get() = fight.spawnedAtMs
     val spawnedFamily: Family? get() = questFamily?.takeIf { fight.spawnedAtMs != null }
     val lastKillMs: Long? get() = fight.lastKillMs
@@ -229,7 +230,7 @@ internal object SlayerFight {
     }
 
     private fun fightUpdated(update: FightUpdate?, previousSpawn: Long?) {
-        fight.quest?.mob?.family?.let { recentQuestFamily = it }
+        fight.quest?.let { recentQuest = it }
         if (update != null || previousSpawn != fight.spawnedAtMs) {
             entityScanDelay = 0
             clearFight()
@@ -350,7 +351,7 @@ internal object SlayerFight {
 
     private fun clearWorld() {
         fight.clearQuest()
-        recentQuestFamily = null
+        recentQuest = null
         clearScan()
         for (fighter in fighters) fighter.worldCleared()
     }
