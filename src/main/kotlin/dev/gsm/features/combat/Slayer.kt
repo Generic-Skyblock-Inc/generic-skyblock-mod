@@ -55,7 +55,8 @@ internal object Slayer : Feature(
     private val bossHud = group(BOSS) {
         hud("boss_hud", "Slayer Boss", HudBounds(x = -8f, y = 56f, anchor = HudAnchor.TOP_RIGHT),
             listOf("Boss: Voidgloom Seraph IV", "Hits shield: 30", "Elapsed: 00:17", "Attunement: Auric, Firedust ✔",
-                "Last kill: 14.2s", "RNG Meter: 12,500/666.7K (1.9%)", "Judgement Core: 1,191 bosses"), toggle = showBossHud)
+                "Last kill: 14.2s", "Enderman Slayer 7: 280,000/400K XP", "Bosses to level 8: 240",
+                "RNG Meter: 12,500/666.7K (1.9%)", "Judgement Core: 1,191 bosses"), toggle = showBossHud)
     }
     private val alerts = group(BOSS) {
         multiSelect("alerts", "Alerts", Alert.entries.map(Alert::label), Alert.entries.mapTo(mutableSetOf(), Alert::label))
@@ -77,7 +78,7 @@ internal object Slayer : Feature(
     private val questHud = group(QUEST) {
         hud("slayer", "Slayer Quest", HudBounds(x = 8f, y = 8f),
             listOf("Quest: Voidgloom Seraph IV", "Left: 1.2k XP, ~4 kills", "Boss: 00:17", "Last kill: 00:31", "PB: 28.4s",
-                "Lvl 7 in 120,000 XP, ~240 bosses", "Bosses: 6"), toggle = questTracker)
+                "Bosses: 6"), toggle = questTracker)
     }
     private val questAlerts = group(QUEST) {
         multiSelect("quest_alerts", "Quest Alerts", QuestAlert.entries.map(QuestAlert::label),
@@ -144,6 +145,7 @@ internal object Slayer : Feature(
         })
     }
 
+    private val levels = SlayerLevels()
     private val boss = SlayerBoss(
         active = { enabled },
         hudShown = showBossHud,
@@ -156,6 +158,7 @@ internal object Slayer : Feature(
         highlightBigBoys = { Highlight.BIG_BOYS.label in highlights.value },
         bigBoyColor = bigBoyColor,
         questMinibossesOnly = questMinibossesOnly,
+        levels = levels,
     )
     private val quest = SlayerQuest(
         wanted = { enabled && questTracker.value },
@@ -168,6 +171,7 @@ internal object Slayer : Feature(
         maddoxOnFail = { QuestMessage.MADDOX_ON_FAIL.label in questMessages.value },
         maddoxOnKill = { QuestMessage.MADDOX_AFTER_KILL.label in questMessages.value },
         rewardHighlight = { QuestAlert.UNCLAIMED_REWARDS.label in questAlerts.value },
+        levelLines = { title -> if (showBossHud.value) emptyList() else levels.hudLines(title) },
     )
     private val tarantula = TarantulaSlayer(
         active = { helping(Helper.TARANTULA) },
@@ -209,7 +213,9 @@ internal object Slayer : Feature(
         listen<ChatMessageEvent>(GsmMod.events) { event ->
             if (event.actionbar) return@listen
             quest.chat(event.plain)
-            if (GsmMod.skyBlock.inSkyBlock) for (fighter in SlayerFight.fightersHere()) fighter.chat(event.plain)
+            if (!GsmMod.skyBlock.inSkyBlock) return@listen
+            levels.chat(event.plain)
+            for (fighter in SlayerFight.fightersHere()) fighter.chat(event.plain)
         }
         listen<TabListUpdateEvent>(GsmMod.events) { event -> quest.tabList(event.lines) }
         listen<ContainerRenderEvent.BeforeSlots>(GsmMod.events, handler = quest::renderRewards)

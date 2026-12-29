@@ -8,6 +8,7 @@ import dev.gsm.util.formatDuration
 import dev.gsm.util.formatSecondsTenths
 import dev.gsm.util.lowercaseKeepingNumerals
 import dev.gsm.util.stripFormatting
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import java.nio.file.Path
@@ -26,6 +27,7 @@ internal class SlayerTimesStore(path: Path) {
 internal object SlayerQuestLogic {
     const val COCOON_HATCH_MS = 5_000L
     private const val GAIN_SAMPLES = 8
+    private const val XP_BUFF = 1.25
 
     enum class ProgressUnit { XP, KILLS }
 
@@ -34,6 +36,7 @@ internal object SlayerQuestLogic {
         val fraction: Double get() = if (total <= 0.0) 0.0 else (current / total).coerceIn(0.0, 1.0)
     }
 
+    @Serializable
     data class LevelProgress(val family: Family, val level: Int, val xpToNext: Long?)
 
     data class KillRecord(val timeMs: Long, val previousBestMs: Long?) {
@@ -46,6 +49,7 @@ internal object SlayerQuestLogic {
     private val levelPattern = Regex(
         """(Zombie|Spider|Wolf|Enderman|Blaze|Vampire) Slayer LVL (\d+) - (?:Next LVL in ([\d,]+) XP!|LVL MAXED OUT!)""",
     )
+    private val levelUpPattern = Regex("""LVL UP! ➜ (Zombie|Spider|Wolf|Enderman|Blaze|Vampire) Slayer LVL (\d+)!""")
     private val fifthTierNames = setOf("Atoned Horror", "Conjoined Brood", "Packmaster Soul")
     private val standardXp = intArrayOf(5, 25, 100, 500, 1_500)
     private val vampireXp = intArrayOf(10, 25, 60, 120, 150)
@@ -74,6 +78,18 @@ internal object SlayerQuestLogic {
         return LevelProgress(family, level, remaining)
     }
 
+    fun levelUp(raw: String): Pair<Family, Int>? {
+        val (mob, level) = levelUpPattern.matchEntire(stripFormatting(raw).trim())?.destructured ?: return null
+        return Family.entries.first { it.rngName == mob } to (level.toIntOrNull() ?: return null)
+    }
+
+    fun leveledUp(before: LevelProgress?, family: Family, level: Int, thresholds: List<Long>, gained: Double): LevelProgress? {
+        val reached = thresholds.getOrNull(level - 1) ?: return null
+        val next = thresholds.getOrNull(level) ?: return LevelProgress(family, level, null)
+        val carried = before?.takeIf { it.level == level - 1 }?.xpToNext?.let { (gained - it).toLong().coerceAtLeast(0) } ?: 0
+        return LevelProgress(family, level, (next - reached - carried).coerceAtLeast(1))
+    }
+
     fun tier(bossTitle: String): Int? {
         val numeral = bossTitle.substringAfterLast(' ', "")
         SkyBlockNumbers.parseRomanNumeral(numeral)?.takeIf { it in 1..5 }?.let { return it }
@@ -82,12 +98,12 @@ internal object SlayerQuestLogic {
 
     fun tierColor(bossTitle: String): Int? = tier(bossTitle)?.let { tierColors.getOrNull(it - 1) }
 
-    fun xpPerBoss(family: Family, tier: Int): Int? =
-        (if (family == Family.BLOODFIEND) vampireXp else standardXp).getOrNull(tier - 1)
+    fun xpPerBoss(family: Family, tier: Int, xpBuff: Boolean = false): Double? =
+        (if (family == Family.BLOODFIEND) vampireXp else standardXp).getOrNull(tier - 1)?.let { if (xpBuff) it * XP_BUFF else it.toDouble() }
 
-    fun bossesToLevel(xpToNext: Long, family: Family, tier: Int): Int? {
-        val perBoss = xpPerBoss(family, tier) ?: return null
-        return ceil(xpToNext.toDouble() / perBoss).toInt()
+    fun bossesToLevel(xpToNext: Long, family: Family, tier: Int, xpBuff: Boolean = false): Int? {
+        val perBoss = xpPerBoss(family, tier, xpBuff) ?: return null
+        return ceil(xpToNext / perBoss).toInt()
     }
 
     fun cocoonRemainingMs(cocoonedAtMs: Long?, nowMs: Long): Long? {

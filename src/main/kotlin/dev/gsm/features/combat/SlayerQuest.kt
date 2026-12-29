@@ -7,7 +7,6 @@ import dev.gsm.core.event.ContainerRenderEvent
 import dev.gsm.core.skyblock.SkyBlockIsland
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.features.combat.SlayerBossLogic.Family
-import dev.gsm.features.combat.SlayerQuestLogic.LevelProgress
 import dev.gsm.features.combat.SlayerQuestLogic.ProgressUnit
 import dev.gsm.features.inventory.StorageProfileSelector
 import dev.gsm.ui.hud.HudLine
@@ -18,7 +17,6 @@ import dev.gsm.util.ClientFeedback
 import dev.gsm.util.chestSlots
 import dev.gsm.util.formatCoins
 import dev.gsm.util.formatDuration
-import dev.gsm.util.formatInteger
 import dev.gsm.util.formatSecondsTenths
 import dev.gsm.util.highlightSlot
 import dev.gsm.util.nowMs
@@ -48,6 +46,7 @@ internal class SlayerQuest(
     private val maddoxOnFail: () -> Boolean,
     private val maddoxOnKill: () -> Boolean,
     private val rewardHighlight: () -> Boolean,
+    private val levelLines: (String) -> List<HudLine>,
 ) {
     private val logger = LoggerFactory.getLogger(SlayerQuest::class.java)
     private val store by lazy { SlayerTimesStore(with(GsmPaths.default) { resolveFile(slayerTimesFile) }) }
@@ -56,7 +55,6 @@ internal class SlayerQuest(
     private val spawnSoon = SlayerQuestLogic.SpawnSoonAlert()
     private val personalBests = SlayerQuestLogic.PersonalBests()
     private val profiles = StorageProfileSelector()
-    private val levels = mutableMapOf<Family, LevelProgress>()
     private val questWarningCooldown = SlayerHelpersLogic.QuestWarningCooldown()
     private var storedBests: MutableMap<String, Map<String, Long>>? = null
     private var profile: String? = null
@@ -85,7 +83,6 @@ internal class SlayerQuest(
         if (!tracking) return
         if (GsmMod.skyBlock.onHypixel) profiles.chat(plain)?.let { profile = it }
         if (!GsmMod.skyBlock.inSkyBlock) return
-        SlayerQuestLogic.levelProgress(plain)?.let { levels[it.family] = it }
         SlayerParsers.chat(plain)?.let { message ->
             if (message in QUEST_BOUNDARIES) resetSpawnProgress()
             trackKills { tracker.chat(message, nowMs()) }
@@ -234,7 +231,7 @@ internal class SlayerQuest(
             if (boss == null && quest != null) remainingLine(quest.progress)?.let(::add)
             tracker.lastKill?.let { add(HudText.line("Last kill", formatSecondsTenths(it))) }
             title?.let { personalBest(it) }?.let { add(pbLine(formatSecondsTenths(it))) }
-            title?.let(::levelLine)?.let(::add)
+            title?.let { addAll(levelLines(it)) }
             if (isNotEmpty() || tracker.kills > 0) add(bossesLine(tracker.kills))
         }
     }
@@ -245,7 +242,6 @@ internal class SlayerQuest(
         bossTimeLine("00:17"),
         HudText.line("Last kill", "31.0s"),
         pbLine("28.4s"),
-        nextLevelLine(7, 120_000, 240),
         bossesLine(6),
     )
 
@@ -274,22 +270,6 @@ internal class SlayerQuest(
         val line = HudText.line("Left", "$xp XP")
         return if (kills == null) line else HudLine(line.spans + HudSpan(", ~$kills kills", HudText.MUTED))
     }
-
-    private fun levelLine(bossTitle: String): HudLine? {
-        val family = SlayerBossLogic.nametag(bossTitle)?.mob?.family ?: return null
-        val level = levels[family] ?: return null
-        val remaining = level.xpToNext
-            ?: return HudLine(listOf(HudSpan("Lvl ${level.level} ", HudText.AQUA), HudSpan("Maxed", HudText.GOOD)))
-        val bosses = SlayerQuestLogic.tier(bossTitle)?.let { SlayerQuestLogic.bossesToLevel(remaining, family, it) }
-        return nextLevelLine(level.level + 1, remaining, bosses)
-    }
-
-    private fun nextLevelLine(level: Int, xp: Long, bosses: Int?): HudLine = HudLine(buildList {
-        add(HudSpan("Lvl $level", HudText.AQUA))
-        add(HudSpan(" in ", HudText.LABEL))
-        add(HudSpan("${formatInteger(xp)} XP", HudText.VALUE))
-        bosses?.let { add(HudSpan(", ~$it bosses", HudText.MUTED)) }
-    })
 
     private fun personalBest(bossTitle: String): Long? = activeBests()?.best(bossTitle)
 
@@ -329,7 +309,6 @@ internal class SlayerQuest(
     fun clearSession() {
         tracker.reset()
         resetSpawnProgress()
-        levels.clear()
         profile = null
         activeKey = null
         lastQuestBoss = null

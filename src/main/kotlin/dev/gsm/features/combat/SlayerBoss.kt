@@ -32,6 +32,7 @@ internal class SlayerBoss(
     private val highlightBigBoys: () -> Boolean,
     private val bigBoyColor: Setting<Int>,
     private val questMinibossesOnly: Setting<Boolean>,
+    private val levels: SlayerLevels,
 ) : SlayerFightPart(active) {
     private val bossHighlight = Highlight(Shape.NAMETAG) { bossColor.value.takeIf { enabled && highlightBoss() } }
     private val minibossHighlight = Highlight(Shape.NAMETAG) { minibossColor.value.takeIf { enabled && highlightMiniboss() } }
@@ -119,9 +120,10 @@ internal class SlayerBoss(
                 add(elapsedLine(formatDuration(nowMs() - start)))
                 addAll(SlayerFight.bossHudLines())
             }
-            val family = SlayerFight.questFamily ?: return@buildList
+            val quest = SlayerFight.quest ?: return@buildList
             SlayerFight.lastKillMs?.let { add(HudText.line("Last kill", formatSecondsTenths(it))) }
-            addAll(rngMeter.hudLines(family))
+            addAll(levels.hudLines(quest.title))
+            addAll(rngMeter.hudLines(quest.mob.family))
         }
     }
 
@@ -131,7 +133,7 @@ internal class SlayerBoss(
         elapsedLine("00:17"),
         InfernoSlayer.attunementHudLine(Attunement.AURIC, InfernoSlayer.DaggerHint.HELD),
         HudText.line("Last kill", "14.2s"),
-    ) + rngMeter.lines(PREVIEW_METER)
+    ) + SlayerLevels.lines(PREVIEW_LEVEL, PREVIEW_THRESHOLDS, tier = 4, xpBuff = false) + rngMeter.lines(PREVIEW_METER)
 
     private fun bossLine(title: String): HudLine = HudText.line("Boss", title, SlayerQuestLogic.tierColor(title) ?: HudText.AQUA)
 
@@ -142,6 +144,8 @@ internal class SlayerBoss(
     private companion object {
         const val SLAIN_COLOR = 0xFFFFD166.toInt()
         const val HEALTH_COLOR = HudText.RED
+        val PREVIEW_LEVEL = SlayerQuestLogic.LevelProgress(Family.VOIDGLOOM, 7, 120_000)
+        val PREVIEW_THRESHOLDS = listOf<Long>(10, 30, 250, 1_500, 5_000, 20_000, 100_000, 400_000, 1_000_000)
         val PREVIEW_METER = SlayerRngMeterLogic.Meter(
             storedXp = 12_500, xpPerBoss = 550, goal = SlayerRngMeterLogic.Goal("Judgement Core", "JUDGEMENT_CORE", 666_666),
         )
