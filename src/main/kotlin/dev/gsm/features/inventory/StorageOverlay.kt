@@ -597,7 +597,8 @@ internal object StorageOverlay : Feature(
         for (index in StoragePage.all.indices) {
             val page = StoragePage.all[index]
             val item = menu.slots.getOrNull(page.menuSlot)?.item ?: continue
-            if (!item.isEmpty && page.availableIn(item.hoverName.string)) available = available or (1 shl index)
+            if (item.isEmpty) continue
+            if (page.availableIn(item.hoverName.string)) available = available or (1 shl index) else StorageStore.forgetEmpty(page)
         }
         return available
     }

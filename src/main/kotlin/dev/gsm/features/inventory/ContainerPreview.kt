@@ -136,7 +136,7 @@ internal object ContainerPreview : Feature(
         }
         if (!storagePages.value || playerSlot || !StoragePage.isStorageMenu(screen.title.string)) return null
         val page = StoragePage.all.firstOrNull { it.menuSlot == slotIndex } ?: return null
-        return StorageStore.pages[page]?.items
+        return StorageStore.pages[page]?.items?.takeIf { page.availableIn(stack.hoverName.string) }
     }
 
     private fun drawPreview(

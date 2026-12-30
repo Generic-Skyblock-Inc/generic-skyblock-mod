@@ -314,6 +314,22 @@ internal object StorageStore {
     private fun registryOps(client: Minecraft) =
         client.connection?.registryAccess()?.let { (it as HolderLookup.Provider).createSerializationContext(JsonOps.INSTANCE) }
 
+    fun forgetEmpty(page: StoragePage) {
+        val cached = cachedPages[page] ?: return
+        if (cached.needsSave || cached.items.any { !it.isEmpty }) return
+        val target = profile ?: return
+        cachedPages -= page
+        version++
+        worker.execute {
+            try {
+                target.remove(page)
+            } catch (error: Exception) {
+                if (error !is IOException && error !is SecurityException) throw error
+                logger.warn("Could not remove cached {}", page.label, error)
+            }
+        }
+    }
+
     fun clear() {
         if (!prepare()) return
         val target = profile ?: return
@@ -377,17 +393,16 @@ internal object StorageStore {
         fun save(page: StoragePage, stored: StoredStoragePage) {
             if (!loaded) load()
             unreadablePages[page]?.let { throw IOException("reload ${page.fileName} before saving", it) }
-            val content = if (stored.items.isEmpty()) null else JsonFiles.prettyJson.encodeToString(stored)
-            JsonFiles.writeOrDelete(directory.resolve(page.fileName), "gsm-storage-", content)
+            JsonFiles.writeAtomic(directory.resolve(page.fileName), "gsm-storage-", JsonFiles.prettyJson.encodeToString(stored))
         }
 
-        fun clear() {
+        fun remove(page: StoragePage) {
             if (!loaded) load()
-            for (page in StoragePage.all) {
-                if (page in unreadablePages) continue
-                JsonFiles.writeOrDelete(directory.resolve(page.fileName), "gsm-storage-", null)
-            }
+            if (page in unreadablePages) return
+            JsonFiles.writeOrDelete(directory.resolve(page.fileName), "gsm-storage-", null)
         }
+
+        fun clear() = StoragePage.all.forEach(::remove)
     }
 }
 
