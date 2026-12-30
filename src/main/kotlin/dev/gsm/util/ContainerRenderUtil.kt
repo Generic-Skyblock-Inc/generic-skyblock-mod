@@ -3,6 +3,7 @@ package dev.gsm.util
 import dev.gsm.core.event.ContainerRenderEvent
 import dev.gsm.mixin.AbstractContainerScreenAccess
 import dev.gsm.mixin.InventoryButtonsScreenAccess
+import dev.gsm.mixin.SlotAccess
 import dev.gsm.ui.hud.HudRect
 import dev.gsm.ui.hud.HudSize
 import dev.gsm.ui.skija.RoundedBoxes
@@ -30,6 +31,7 @@ private const val SIDE_BUTTON_PADDING = 6
 private const val TEXT_SHADOW_SIZE = 1
 internal const val SIDE_PANEL_BORDER = 0xFF5F6B7A.toInt()
 internal const val SIDE_PANEL_ALPHA = 0xE0
+internal const val HIDDEN_SLOT = -100_000
 
 internal data class ContainerPanelBounds(val x: Int, val y: Int, val width: Int, val height: Int) {
     val textWidth: Int get() = (width - 2 * PANEL_PADDING).coerceAtLeast(0)
@@ -225,6 +227,12 @@ private fun drawSlotHighlight(graphics: GuiGraphicsExtractor, x: Int, y: Int, fi
     graphics.fill(x, y, x + SLOT_SIZE, y + SLOT_SIZE, fill)
     graphics.outline(x, y, SLOT_SIZE, SLOT_SIZE, border)
     if (label != null) drawSlotLabel(graphics, x, y, label, -1, 1f, SlotLabelAlignment.CENTER)
+}
+
+internal fun moveSlot(slot: Slot, x: Int, y: Int) {
+    val access = slot as SlotAccess
+    access.`gsm$setX`(x)
+    access.`gsm$setY`(y)
 }
 
 fun slotScreenX(screen: AbstractContainerScreen<*>, slot: Slot): Int =

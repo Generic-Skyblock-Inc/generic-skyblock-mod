@@ -14,7 +14,6 @@ import dev.gsm.core.feature.Feature
 import dev.gsm.core.feature.GsmFeature
 import dev.gsm.features.inventory.itemlist.RecipeButton
 import dev.gsm.mixin.AbstractContainerScreenAccess
-import dev.gsm.mixin.SlotAccess
 import dev.gsm.ui.skija.RoundedBoxes
 import dev.gsm.ui.skija.UiTheme
 import dev.gsm.ui.skija.roundedFill
@@ -22,9 +21,11 @@ import dev.gsm.util.ClientFeedback
 import dev.gsm.util.ContainerOverlay
 import dev.gsm.util.ContainerOverlays
 import dev.gsm.util.ContainerPanelBounds
+import dev.gsm.util.HIDDEN_SLOT
 import dev.gsm.util.InputUtil
 import dev.gsm.util.OverlayButton
 import dev.gsm.util.dimSlot
+import dev.gsm.util.moveSlot
 import dev.gsm.util.nowMs
 import dev.gsm.util.slotScreenX
 import dev.gsm.util.slotScreenY
@@ -50,7 +51,6 @@ internal object StorageOverlay : Feature(
     private const val MARGIN = ContainerOverlays.MARGIN
     private const val INVENTORY_LABEL = "Inventory"
     private const val PLAIN_MENU_LABEL = "Edit Backpacks"
-    private const val HIDDEN_SLOT = -100_000
     private const val PLACEHOLDER_ROWS = 1
     private const val MATCH_FILL_ALPHA = 0x50
     private const val DIM_ALPHA = 0xB0
@@ -437,12 +437,6 @@ internal object StorageOverlay : Feature(
             if (cell == null) moveSlot(slot, HIDDEN_SLOT, HIDDEN_SLOT)
             else moveSlot(slot, cell.x + 1 - left, cell.y + 1 - top)
         }
-    }
-
-    private fun moveSlot(slot: Slot, x: Int, y: Int) {
-        val access = slot as SlotAccess
-        access.`gsm$setX`(x)
-        access.`gsm$setY`(y)
     }
 
     private fun restoreSlots(screen: AbstractContainerScreen<*>) {

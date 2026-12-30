@@ -15,11 +15,14 @@ import dev.gsm.core.feature.GsmFeature
 import dev.gsm.core.skyblock.SkyBlockItemUtil
 import dev.gsm.mixin.AbstractContainerScreenAccess
 import dev.gsm.util.ClientFeedback
+import dev.gsm.util.HIDDEN_SLOT
 import dev.gsm.util.OVERLAY_CONTROLS_PHASE
 import dev.gsm.util.OverlayPresses
+import dev.gsm.util.moveSlot
 import dev.gsm.util.nowMs
 import dev.gsm.util.registerBefore
-import dev.gsm.util.reserveOverlayBounds
+import dev.gsm.util.slotScreenX
+import dev.gsm.util.slotScreenY
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
@@ -35,6 +38,7 @@ import net.minecraft.core.HolderLookup
 import net.minecraft.resources.Identifier
 import net.minecraft.resources.RegistryOps
 import net.minecraft.world.inventory.ChestMenu
+import net.minecraft.world.inventory.InventoryMenu
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 import org.slf4j.LoggerFactory
@@ -43,9 +47,8 @@ import kotlin.math.floor
 
 @GsmFeature
 internal object EquipmentSlots : Feature(
-    "equipment_slots", "Equipment Slots", "shows your four skyblock equipment pieces beside your armor", Category.INVENTORY,
+    "equipment_slots", "Equipment Slots", "shows your four skyblock equipment pieces in your inventory instead of the shield slot", Category.INVENTORY,
 ) {
-    private const val TEXTURE_SIZE = 256
     private const val HIGHLIGHT_OFFSET = 4
     private const val HIGHLIGHT_SIZE = 24
     private const val COMMAND_COOLDOWN_MS = 400L
@@ -139,6 +142,7 @@ internal object EquipmentSlots : Feature(
     }
 
     override fun onDisable() {
+        layouts.keys.forEach(::restoreOffhand)
         layouts.clear()
         lastCommandAt = null
     }
@@ -162,14 +166,18 @@ internal object EquipmentSlots : Feature(
         ScreenMouseEvents.allowMouseDrag(screen).registerBefore(OVERLAY_CONTROLS_PHASE, later, ScreenMouseEvents.AllowMouseDrag { _, event, _, _ ->
             !presses.owns(event.button())
         })
-        ScreenEvents.remove(screen).register { layouts.remove(screen) }
+        ScreenEvents.afterBackground(screen).register { _, graphics, _, _, _ -> placeOffhand(screen, graphics) }
+        ScreenEvents.remove(screen).register {
+            restoreOffhand(screen)
+            layouts.remove(screen)
+        }
     }
 
     private fun bindEquipmentMenu(client: Minecraft, screen: AbstractContainerScreen<*>) {
         val menu = screen.menu as? ChestMenu ?: return
         if (menu.rowCount < EquipmentSlotsLogic.MIN_MENU_ROWS || !EquipmentSlotsLogic.isEquipmentMenu(screen.title.string)) return
         ScreenEvents.remove(screen).register {
-            if (enabled && GsmMod.skyBlock.inSkyBlock) captureEquipment(client, menu)
+            if (enabled && GsmMod.skyBlock.inSkyBlock) captureEquipment(client, menu, screen.title.string)
         }
     }
 
@@ -181,7 +189,7 @@ internal object EquipmentSlots : Feature(
         }
         val menu = screen.menu as? ChestMenu ?: return
         if (menu.rowCount >= EquipmentSlotsLogic.MIN_MENU_ROWS && EquipmentSlotsLogic.isEquipmentMenu(screen.title.string)) {
-            captureEquipment(Minecraft.getInstance(), menu)
+            captureEquipment(Minecraft.getInstance(), menu, screen.title.string)
         }
     }
 
@@ -189,20 +197,16 @@ internal object EquipmentSlots : Feature(
         layouts.remove(screen)
         if (!shown(screen)) return
         val access = screen as AbstractContainerScreenAccess
-        val layout = EquipmentSlotsLogic.layout(
-            access.`gsm$getLeftPos`(), access.`gsm$getTopPos`(), screen.width, screen.height, recipeBookOpen(screen),
-        ) ?: return
+        val layout = EquipmentSlotsLogic.layout(access.`gsm$getLeftPos`(), access.`gsm$getTopPos`())
         layouts[screen] = layout
-        reserveOverlayBounds(screen, layout.panel)
         val client = Minecraft.getInstance()
         val realm = EquipmentSlotsLogic.realmFor(GsmMod.skyBlock.island)
         val items = realm?.let { profiles.current?.items(it, registryAccess(client)) } ?: emptySlots()
         val graphics = event.graphics
         val font = client.font
-        drawFrame(graphics, layout.panel.x, layout.panel.y)
         val hovered = layout.slotAt(event.mouseX, event.mouseY)
         for (slot in layout.slots) {
-            graphics.blitSprite(RenderPipelines.GUI_TEXTURED, slotSprite, slot.frameX, slot.frameY, EquipmentSlotsLogic.SLOT_STEP, EquipmentSlotsLogic.SLOT_STEP)
+            drawSlotFrame(graphics, slot.frameX, slot.frameY)
         }
         hovered?.let {
             graphics.blitSprite(RenderPipelines.GUI_TEXTURED, slotHighlightBack, it.itemX - HIGHLIGHT_OFFSET, it.itemY - HIGHLIGHT_OFFSET, HIGHLIGHT_SIZE, HIGHLIGHT_SIZE)
@@ -222,25 +226,30 @@ internal object EquipmentSlots : Feature(
         }
     }
 
-    private fun drawFrame(graphics: GuiGraphicsExtractor, x: Int, y: Int) {
-        for (slice in EquipmentSlotsLogic.FRAME_SLICES) {
-            graphics.blit(
-                RenderPipelines.GUI_TEXTURED, AbstractContainerScreen.INVENTORY_LOCATION,
-                x + slice.dx, y + slice.dy, slice.u.toFloat(), slice.v.toFloat(),
-                slice.width, slice.height, TEXTURE_SIZE, TEXTURE_SIZE,
-            )
-        }
+    private fun drawSlotFrame(graphics: GuiGraphicsExtractor, x: Int, y: Int) {
+        graphics.blitSprite(RenderPipelines.GUI_TEXTURED, slotSprite, x, y, EquipmentSlotsLogic.SLOT_STEP, EquipmentSlotsLogic.SLOT_STEP)
     }
 
-    private fun captureEquipment(client: Minecraft, menu: ChestMenu) {
+    private fun placeOffhand(screen: InventoryScreen, graphics: GuiGraphicsExtractor) {
+        if (!shown(screen)) return restoreOffhand(screen)
+        val offhand = screen.menu.getSlot(InventoryMenu.SHIELD_SLOT)
+        if (!offhand.hasItem()) return moveSlot(offhand, HIDDEN_SLOT, HIDDEN_SLOT)
+        moveSlot(offhand, EquipmentSlotsLogic.OCCUPIED_OFFHAND_X, EquipmentSlotsLogic.OFFHAND_Y)
+        drawSlotFrame(graphics, slotScreenX(screen, offhand) - 1, slotScreenY(screen, offhand) - 1)
+    }
+
+    private fun restoreOffhand(screen: InventoryScreen) {
+        moveSlot(screen.menu.getSlot(InventoryMenu.SHIELD_SLOT), EquipmentSlotsLogic.OFFHAND_X, EquipmentSlotsLogic.OFFHAND_Y)
+    }
+
+    private fun captureEquipment(client: Minecraft, menu: ChestMenu, title: String) {
         if (!menu.carried.isEmpty) return
         val realm = EquipmentSlotsLogic.realmFor(GsmMod.skyBlock.island) ?: return
         val target = profiles.writableFor(GsmMod.skyBlock.tabLines) ?: return
         val registry = registryAccess(client) ?: return
-        val chestSize = menu.rowCount * 9
-        if (chestSize <= EquipmentSlotsLogic.MENU_SLOTS.last()) return
-        if (EquipmentSlotsLogic.MENU_SLOTS.any { menu.slots[it].item.isEmpty }) return
-        val observed = EquipmentSlotsLogic.MENU_SLOTS.map { index ->
+        val worn = EquipmentSlotsLogic.wornSlots(title) { menu.slots[it].item.hoverName.string } ?: return
+        if (worn.any { menu.slots[it].item.isEmpty }) return
+        val observed = worn.map { index ->
             val stack = menu.slots[index].item
             val id = SkyBlockItemUtil.metadata(stack).id
             val empty = EquipmentSlotsLogic.isEmptyPlaceholder(stack.isEmpty, id, stack.item in panes, stack.hoverName.string)
@@ -253,11 +262,11 @@ internal object EquipmentSlots : Feature(
         layouts[screen]?.takeIf { shown(screen) }
 
     private fun shown(screen: InventoryScreen): Boolean =
-        enabled && GsmMod.skyBlock.inSkyBlock && !StorageOverlay.hidesBackground(screen) &&
+        enabled && GsmMod.skyBlock.inSkyBlock && !StorageOverlay.hidesBackground(screen) && !coveredByRecipeBook(screen) &&
             Minecraft.getInstance().gui.screen() === screen
 
-    private fun recipeBookOpen(screen: InventoryScreen): Boolean =
-        screen.children().any { it is RecipeBookComponent<*> && it.isVisible }
+    private fun coveredByRecipeBook(screen: InventoryScreen): Boolean =
+        screen.width < EquipmentSlotsLogic.NARROW_SCREEN_WIDTH && screen.children().any { it is RecipeBookComponent<*> && it.isVisible }
 
     private fun openEquipmentMenu() {
         val now = nowMs()
