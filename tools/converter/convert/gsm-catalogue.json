@@ -11492,7 +11492,7 @@
         {
             "id": "professor_helper",
             "name": "Fire Freeze Timer",
-            "description": "fire freeze timer for the f3 guardians",
+            "description": "fire freeze timer for the professor in f3 and m3",
             "category": "DUNGEONS",
             "defaultEnabled": true,
             "toggleable": true,

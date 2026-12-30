@@ -32,7 +32,7 @@ internal class FireFreezeTimer {
 
     companion object {
         const val GUARDIANS_WEAKNESS = "[BOSS] The Professor: Oh? You found my Guardians' one weakness?"
-        const val COUNTDOWN_TICKS = 114
+        const val COUNTDOWN_TICKS = 60
         const val NOW_TICKS = 100
 
         fun countdownLine(time: String): HudLine =
