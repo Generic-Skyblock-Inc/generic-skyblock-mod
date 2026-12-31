@@ -12,6 +12,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.longOrNull
 import net.minecraft.SharedConstants
+import net.minecraft.nbt.CompoundTag
 import net.minecraft.nbt.TagParser
 import net.minecraft.resources.Identifier
 import java.io.IOException
@@ -21,7 +22,7 @@ import java.nio.file.Path
 import java.util.zip.ZipFile
 import kotlin.math.floor
 
-internal data class NeuItemOverlay(val minecraftId: String?, val itemModel: Identifier?)
+internal data class NeuItemOverlay(val minecraftId: String?, val itemModel: Identifier?, val customData: CompoundTag? = null)
 
 internal class NeuRepoIndexBuilder(dataVersion: () -> Int = {
     SharedConstants.tryDetectVersion()
@@ -205,7 +206,7 @@ internal object NeuRepoParser {
         val components = tag.getCompoundOrEmpty("components")
         val itemModel = components.getString("minecraft:item_model").orElse(null)?.let(Identifier::tryParse)
         require(minecraftId != null || itemModel != null) { "NEU item overlay has no item ID or model" }
-        return NeuItemOverlay(minecraftId, itemModel)
+        return NeuItemOverlay(minecraftId, itemModel, components.getCompound("minecraft:custom_data").orElse(null))
     }
 
     private fun npcLocation(root: JsonObject): NeuLocation? {

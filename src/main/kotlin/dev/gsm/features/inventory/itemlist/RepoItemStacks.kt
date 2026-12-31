@@ -14,6 +14,7 @@ import dev.gsm.core.repo.NeuRepo
 import dev.gsm.core.repo.NeuRepoIndex
 import dev.gsm.core.repo.NpcSellPrices
 import dev.gsm.core.repo.SkullTextures
+import dev.gsm.core.skyblock.SkyBlockItemData
 import dev.gsm.features.general.navigation.NavigationLogic
 import dev.gsm.features.render.TexturepackRemover
 import dev.gsm.util.formatCoins
@@ -21,6 +22,7 @@ import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.core.component.DataComponents
 import net.minecraft.core.registries.BuiltInRegistries
+import net.minecraft.nbt.CompoundTag
 import net.minecraft.network.chat.Component
 import net.minecraft.resources.Identifier
 import net.minecraft.world.item.Item
@@ -130,6 +132,7 @@ internal object RepoItemStacks {
     private fun build(item: NeuItem, overlay: NeuItemOverlay?, vanilla: TexturepackRemover.Items?): ItemStack {
         val type = itemType(overlay?.minecraftId ?: LegacyItemIds.modernPath(item.minecraftId, item.damage))
         val stack = ItemStack(type)
+        (overlay?.customData ?: plainItemData(item.id))?.let { SkyBlockItemData.write(stack, it) }
         val replacement = vanilla?.takeIf { overlay?.itemModel?.namespace == TexturepackRemover.HYPIXEL_NAMESPACE }?.let { TexturepackRemover.entry(it, item.id) }
         (replacement?.model ?: overlay?.itemModel)?.let { stack.set(DataComponents.ITEM_MODEL, it) }
         val texture = item.skullTexture
@@ -140,6 +143,9 @@ internal object RepoItemStacks {
         if (item.glint) stack.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true)
         return stack
     }
+
+    private fun plainItemData(id: String): CompoundTag? =
+        if (';' in id) null else CompoundTag().apply { putString("id", id) }
 
     private fun itemType(path: String): Item {
         val key = Identifier.tryParse(path) ?: return Items.BARRIER
