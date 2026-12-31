@@ -72,11 +72,20 @@ internal object GardenMenus : Feature(
     }
 
     private fun renderBeforeSlots(event: ContainerRenderEvent.BeforeSlots) {
-        if (!deskPestHighlight.value || !GardenMenusLogic.isDeskPlotsMenu(event.screen.title.string)) return
+        val title = event.screen.title.string
+        if (GardenMenusLogic.isYourContests(title)) return highlightClaimableContests(event)
+        if (!deskPestHighlight.value || !GardenMenusLogic.isDeskPlotsMenu(title)) return
         for (slot in event.screen.chestSlots()) {
             if (!slot.hasItem()) continue
             val pests = GardenMenusLogic.deskPlotPests(SkyBlockItemUtil.metadata(slot.item).lore) ?: continue
             if (pests > 0) event.highlightSlot(slot, HudText.RED, fillAlpha = 0x64)
+        }
+    }
+
+    private fun highlightClaimableContests(event: ContainerRenderEvent.BeforeSlots) {
+        for (slot in event.screen.chestSlots()) {
+            if (!slot.hasItem() || !GardenMenusLogic.isClaimableContest(SkyBlockItemUtil.metadata(slot.item).lore)) continue
+            event.highlightSlot(slot, HudText.GREEN, fillAlpha = 0x64)
         }
     }
 

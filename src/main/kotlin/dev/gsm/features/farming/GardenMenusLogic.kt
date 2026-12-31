@@ -105,7 +105,10 @@ internal object GardenMenusLogic {
         cropsPerHour.takeIf { it > 0 }?.let { (crops / it * 3_600_000).toLong() }
 
     fun isClaimable(name: String, lore: List<String>): Boolean =
-        stripFormatting(name).trim() == "Bulk Claim" || lore.lastOrNull()?.let { stripFormatting(it).trim() } == "Click to claim reward!"
+        stripFormatting(name).trim() == "Bulk Claim" || isClaimableContest(lore)
+
+    fun isClaimableContest(lore: List<String>): Boolean =
+        lore.lastOrNull()?.let { stripFormatting(it).trim() } == "Click to claim reward!"
 
     fun equippedItem(raw: String): String? = equipped.matchEntire(stripFormatting(raw).trim())?.groupValues?.get(1)
 
