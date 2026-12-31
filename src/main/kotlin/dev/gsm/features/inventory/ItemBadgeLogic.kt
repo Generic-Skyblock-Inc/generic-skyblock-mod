@@ -19,7 +19,7 @@ internal object ItemBadgeLogic {
         UPGRADE_MENUS,
     }
 
-    data class Badge(val text: String, val color: Int = WHITE)
+    data class Badge(val text: String, val color: Int = WHITE, val asStackCount: Boolean = false)
 
     data class Settings(val kinds: Set<Kind>, val showUpgrade: Boolean)
     data class SlotBadges(val primary: Badge?, val upgrade: Badge?)
@@ -97,7 +97,7 @@ internal object ItemBadgeLogic {
 
     internal fun primaryBadge(item: Metadata, enabled: Set<Kind>, menu: MenuBadgeLogic.Menu?): Badge? {
         val name = cleanText(item.displayName)
-        if (menu != null && item.id == null) {
+        if (menu != null) {
             MenuBadgeLogic.badge(menu, item, name, enabled)?.let { return it }
         }
         if (Kind.PET_LEVEL in enabled) petLevelBadge(name)?.let { return it }

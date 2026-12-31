@@ -83,7 +83,10 @@ internal object ItemBadges : Feature(
         val (badge, indicator) = badges
         if (badge == null && indicator == null) return
         val alignLeft = stack.count <= 1
-        if (badge != null) {
+        if (badge != null && badge.asStackCount) {
+            val font = Minecraft.getInstance().font
+            graphics.text(font, badge.text, x + 17 - font.width(badge.text), y + 9, badge.color, true)
+        } else if (badge != null) {
             val font = Minecraft.getInstance().font
             val reservedWidth = if (indicator != null) font.width(indicator.text) * scale + 1f else 0f
             val fittedScale = minOf(scale, (14f - reservedWidth) / font.width(badge.text))

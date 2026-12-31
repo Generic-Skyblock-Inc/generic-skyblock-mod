@@ -17,6 +17,7 @@ internal object MenuBadgeLogic {
         ESSENCE_SHOP,
         COMPOSTER_UPGRADES,
         GARDEN_UPGRADES,
+        COLLECTIONS,
     }
 
     private data class Tier(val level: Int, val max: Int?)
@@ -33,6 +34,10 @@ internal object MenuBadgeLogic {
     private val thaumaturgyTitle = Regex("""^(?:\(\d+/\d+\) )?Accessory Bag Thaumaturgy(?: \(\d+/\d+\))?$""")
     private val essenceShopTitle = Regex("""^(?:\(\d+/\d+\) )?(?:[A-Za-z]+ )?Essence Shop(?: \(\d+/\d+\))?$""")
     private val cropUpgradesTitle = Regex("""^(?:\(\d+/\d+\) )?Crop Upgrades(?: \(\d+/\d+\))?$""")
+    private val collectionsTitle = Regex("""^(?:\(\d+/\d+\) )?\w+ Collections(?: \(\d+/\d+\))?$""")
+    private val collectionName = Regex("""^\S.* ([IVXL]+)$""")
+    private val collectionProgress = Regex("""^Progress to .+""")
+    private val firstCollectionProgress = Regex("""^Progress to .+ I(?::.*)?$""")
     private val statPoints = Regex("""^Stat has:\s*([\d,]+)\s+points?(?:\s.*)?$""", RegexOption.IGNORE_CASE)
     private val powerCardLine = Regex("""^(?:Starter Power|Power Stone|Unique Power Bonus:?|Stats:)$""", RegexOption.IGNORE_CASE)
     private val trailingRoman = Regex(""" ([IVXL]+)$""")
@@ -63,18 +68,20 @@ internal object MenuBadgeLogic {
             thaumaturgyTitle.matches(clean) -> Menu.ACCESSORY_POWERS
             essenceShopTitle.matches(clean) -> Menu.ESSENCE_SHOP
             cropUpgradesTitle.matches(clean) || isGardenUpgradeMenu(clean) -> Menu.GARDEN_UPGRADES
+            collectionsTitle.matches(clean) -> Menu.COLLECTIONS
             else -> null
         }
     }
 
     fun badge(menu: Menu, item: Metadata, name: String, enabled: Set<Kind>): Badge? {
-        if (item.id != null) return null
+        if (item.id != null && menu != Menu.COLLECTIONS) return null
         return when (menu) {
             Menu.STATS_TUNING -> if (Kind.ACCESSORY_MENU in enabled) statsTuningBadge(item.lore) else null
             Menu.ACCESSORY_POWERS -> if (Kind.ACCESSORY_MENU in enabled) accessoryPowerBadge(item.lore) else null
             Menu.ESSENCE_SHOP -> if (Kind.UPGRADE_MENUS in enabled) essenceShopBadge(item.lore, name) else null
             Menu.COMPOSTER_UPGRADES -> if (Kind.UPGRADE_MENUS in enabled) composterUpgradeBadge(item.lore, name) else null
             Menu.GARDEN_UPGRADES -> if (Kind.UPGRADE_MENUS in enabled) loreTierBadge(item.lore.map(::cleanText)) else null
+            Menu.COLLECTIONS -> if (Kind.MENU_LEVEL in enabled) collectionBadge(item.lore, name) else null
         }
     }
 
@@ -90,6 +97,14 @@ internal object MenuBadgeLogic {
             clean.startsWith("Desk ") ||
             clean.startsWith("Desk:") ||
             clean.startsWith("Configure Plot")
+
+    private fun collectionBadge(lore: List<String>, name: String): Badge? {
+        val lines = lore.map(::cleanText)
+        if (lines.any(firstCollectionProgress::matches)) return Badge("0", WHITE, asStackCount = true)
+        val roman = collectionName.matchEntire(name)?.groupValues?.get(1) ?: return null
+        val level = SkyBlockNumbers.parseRomanNumeral(roman)?.takeIf { it in 1..60 } ?: return null
+        return Badge(level.toString(), if (lines.any(collectionProgress::matches)) WHITE else GOLD, asStackCount = true)
+    }
 
     private fun statsTuningBadge(lore: List<String>): Badge? {
         val points = lore.firstNotNullOfOrNull { line ->
