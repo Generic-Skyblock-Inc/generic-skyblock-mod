@@ -141,8 +141,8 @@ internal object RunSummary : Feature(
         lines.forEach { ClientFeedback.sendClientMessage(it.text, it.names) }
     }
 
-    private fun secretsCounted(line: SummaryLine?) {
-        if (includes(RunSummaryPart.PLAYER_SECRETS)) print(block.offer(RunSummaryPart.PLAYER_SECRETS, listOfNotNull(line)))
+    private fun secretsCounted(line: SummaryLine) {
+        if (includes(RunSummaryPart.PLAYER_SECRETS)) print(block.offer(RunSummaryPart.PLAYER_SECRETS, listOf(line)))
     }
 
     private fun startSecrets() {
@@ -197,7 +197,7 @@ internal object RunSummary : Feature(
 
     private fun failSecrets(tracked: SecretRun, reason: String) {
         tracked.fail(reason)
-        secretsCounted(null)
+        secretsCounted(SummaryLine(PlayerSecretsLogic.failureLine(reason)))
     }
 
     private fun secretLines(): List<HudLine> {

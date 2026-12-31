@@ -113,6 +113,7 @@ internal object PlayerSecretsLogic {
         fetch: suspend (String) -> ApiResult<GsmSecretsResponse>,
     ): ApiResult<Map<String, SecretCount>> {
         val counts = linkedMapOf<String, SecretCount>()
+        var failure: ApiResult.Failed? = null
         for (name in names) {
             val existing = cached[name]?.takeIf { it.total != null }
             if (existing != null) {
@@ -122,11 +123,17 @@ internal object PlayerSecretsLogic {
             counts[name] = when (val result = fetch(name)) {
                 is ApiResult.Ok -> SecretCount(result.value.player.name, result.value.secrets)
                 ApiResult.NoKey -> return ApiResult.NoKey
-                is ApiResult.Failed -> if (result.kind == ApiFailure.REQUEST) SecretCount(name, null) else return result
+                is ApiResult.Failed -> {
+                    if (result.kind != ApiFailure.REQUEST) return result
+                    failure = result
+                    SecretCount(name, null)
+                }
             }
         }
-        return ApiResult.Ok(counts)
+        return failure?.takeIf { counts.values.all { it.total == null } } ?: ApiResult.Ok(counts)
     }
+
+    fun failureLine(reason: String): String = "secrets not counted, $reason"
 
     fun chatLine(results: List<SecretResult>): String =
         "secrets this run: " + results.joinToString(", ") { "${it.name} ${it.found ?: "?"}" }
