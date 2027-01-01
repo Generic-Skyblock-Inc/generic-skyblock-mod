@@ -81,7 +81,7 @@ object SkyBlockItemUtil {
             "PET" -> pet?.let { petMarketId(it.type, it.tier) }
             else -> id
         }
-        val level = if (pet != null) petLevel.find(name)?.groupValues?.get(1)?.toInt() else null
+        val level = if (pet != null) readPetLevel(name) ?: lore.firstNotNullOfOrNull(::readPetLevel) else null
         val recombobulated = (custom?.getInt("rarity_upgrades")?.orElse(0) ?: 0) > 0
         val metadata = Metadata(
             id = id,
@@ -120,6 +120,8 @@ object SkyBlockItemUtil {
         val level = levels.getInt(name).orElse(0)
         return if (level > 0) name.uppercase() to level else null
     }
+
+    private fun readPetLevel(line: String): Int? = petLevel.find(line)?.groupValues?.get(1)?.toInt()
 
     private fun readPet(text: String): PetInfo? = try {
         JsonFiles.compactJson.decodeFromString<PetInfo>(text)
